@@ -1,15 +1,20 @@
-// Reads prices from amazon.com pages (runs in the offscreen document, which
-// has DOMParser). Not verified against live pages yet: the selectors follow
-// amazon.com's public product / offers / search markup as of 2026.
+// Reads prices from amazon.com.tr pages (runs in the offscreen document, which
+// has DOMParser). The product page selectors were checked against a live
+// amazon.com.tr page (2026-12); offers / search follow the public markup.
 import { parsePriceText } from '../amazonPrice.js';
 
 function parseDocument(html) {
   return new DOMParser().parseFromString(html ?? '', 'text/html');
 }
 
-/** Amazon's bot check ("Robot Check" / "Enter the characters you see below"). */
+/**
+ * Amazon's bot check ("Robot Check" / "Enter the characters you see below"),
+ * or the JavaScript "bm-verify" interstitial amazon.com.tr serves instead of
+ * the page to clients it doesn't know yet (a fetch can't pass it).
+ */
 function isCaptcha(doc) {
   if (doc.querySelector('form[action*="validateCaptcha"]')) return true;
+  if (doc.querySelector('meta[http-equiv="refresh" i][content*="bm-verify"]')) return true;
   const title = doc.title ?? '';
   if (/robot check/i.test(title)) return true;
   return /enter the characters you see below/i.test(doc.body?.textContent ?? '');

@@ -2396,11 +2396,6 @@ body.locked #login-screen {
 }
 
 /* Amazon fiyatı: text colour by the TL value (no background) */
-#amazon-rate-input {
-  width: 56px;
-  font-size: 12px;
-}
-
 .amazon-price {
   font-weight: 600;
   white-space: nowrap;

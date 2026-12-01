@@ -17,7 +17,7 @@ export const COLUMNS = [
   { key: 'fnSku', label: 'FNSku' },
   { key: 'lpn', label: 'LPN' },
   { key: 'title', label: 'Title' },
-  // amazon.com price, filled by the panel after the lookup when the
+  // amazon.com.tr price, filled by the panel after the lookup when the
   // "Amazon fiyatı" box is ticked; hidden otherwise.
   { key: 'amazonPrice', label: 'Amazon Fiyat', toggle: 'amazonPrice' },
   { key: 'quantity', label: 'Quantity' },

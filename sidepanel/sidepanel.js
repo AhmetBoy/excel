@@ -21,7 +21,7 @@ import { lpnGuidance } from '../shared/lpnGuidance.js';
 import { isFeatureAllowed } from '../shared/access.js';
 import { renderUserResults } from './userResults.js';
 import { renderLocationResults } from './locationResults.js';
-import { describeAmazonPrice } from '../shared/amazonPrice.js';
+import { describeAmazonPrice, withAmazonOnlyRow } from '../shared/amazonPrice.js';
 
 const form = document.getElementById('search-form');
 const toteInput = document.getElementById('tote-input');
@@ -103,33 +103,23 @@ for (const input of Object.values(sourceToggleInputs)) {
   });
 }
 
-// "Amazon fiyatı": amazon.com price per product, asked after the table is
+// "Amazon fiyatı": amazon.com.tr price per product, asked after the table is
 // drawn (one ASIN at a time, a couple in parallel) so the lookup isn't slowed.
 const AMAZON_PRICE_STORAGE_KEY = 'toteLookupAmazonPrice';
-const AMAZON_RATE_STORAGE_KEY = 'toteLookupUsdTryRate';
-// Starting value only; the panel shows it next to the box to be kept current.
-const DEFAULT_USD_TRY_RATE = 50;
 const MAX_PARALLEL_AMAZON_REQUESTS = 2;
 // Bot check / too many requests: asking for the rest would only make it worse.
 const AMAZON_STOP_STATUSES = new Set(['captcha', 'blocked']);
 const amazonPriceInput = document.getElementById('amazon-price-input');
-const amazonRateLabel = document.getElementById('amazon-rate-label');
-const amazonRateInput = document.getElementById('amazon-rate-input');
-
-function usdTryRate() {
-  const rate = Number(amazonRateInput.value);
-  return rate > 0 ? rate : DEFAULT_USD_TRY_RATE;
-}
 
 async function loadAmazonSettings() {
-  const data = await chrome.storage.local.get([AMAZON_PRICE_STORAGE_KEY, AMAZON_RATE_STORAGE_KEY]);
+  const data = await chrome.storage.local.get(AMAZON_PRICE_STORAGE_KEY);
   amazonPriceInput.checked = data[AMAZON_PRICE_STORAGE_KEY] === true;
-  amazonRateInput.value = String(data[AMAZON_RATE_STORAGE_KEY] ?? DEFAULT_USD_TRY_RATE);
-  amazonRateLabel.hidden = !amazonPriceInput.checked;
+  // The USD→TL rate box is gone (prices now come in TL).
+  chrome.storage.local.remove('toteLookupUsdTryRate');
 }
 
 function buildAmazonPriceCell(row) {
-  const { text, title, tierClass } = describeAmazonPrice(row.amazonPrice, usdTryRate());
+  const { text, title, tierClass } = describeAmazonPrice(row.amazonPrice);
   const span = document.createElement('span');
   span.className = tierClass ? `amazon-price ${tierClass}` : 'amazon-price';
   span.textContent = text;
@@ -144,6 +134,16 @@ function buildAmazonPriceCell(row) {
 async function loadAmazonPrices() {
   if (!amazonPriceInput.checked) return;
   const seq = lookupSeq;
+  // An ASIN search still gets its price when the warehouse tools found
+  // nothing (or aren't logged in).
+  if (lastKind === 'product') {
+    const rows = withAmazonOnlyRow(lastRows, lastLookupQuery);
+    if (rows !== lastRows) {
+      lastRows = rows;
+      filterBarEl.hidden = false;
+      resultsWrapperEl.hidden = false;
+    }
+  }
   const titles = new Map();
   for (const row of lastRows) {
     const done = row.amazonPrice && row.amazonPrice.status !== 'error' && !AMAZON_STOP_STATUSES.has(row.amazonPrice.status);
@@ -182,19 +182,12 @@ async function loadAmazonPrices() {
 
 amazonPriceInput.addEventListener('change', () => {
   chrome.storage.local.set({ [AMAZON_PRICE_STORAGE_KEY]: amazonPriceInput.checked });
-  amazonRateLabel.hidden = !amazonPriceInput.checked;
+  if (!amazonPriceInput.checked) lastRows = lastRows.filter((row) => !row.amazonOnly);
   buildTableHead();
   applyFilterAndRender();
   // Ticked after a search: price the table already on screen.
   loadAmazonPrices();
   toteInput.focus();
-});
-
-amazonRateInput.addEventListener('change', () => {
-  if (Number(amazonRateInput.value) > 0) {
-    chrome.storage.local.set({ [AMAZON_RATE_STORAGE_KEY]: Number(amazonRateInput.value) });
-  }
-  applyFilterAndRender();
 });
 
 const COPY_FEEDBACK_MS = 1500;
@@ -203,6 +196,8 @@ const HRV_TOAST_MESSAGE = 'HRV ÜRÜN';
 const TOAST_DURATION_MS = 2000;
 
 let lastRows = [];
+// The value the rows in lastRows were looked up for.
+let lastLookupQuery = '';
 let lastToteNumber = '';
 let lastKind = 'container';
 let currentColumns = COLUMNS;
@@ -723,6 +718,7 @@ async function runLookup(toteNumber, kind = 'container') {
     // and body are drawn from them, so the two always have the same columns.
     lastRows = response.rows ?? [];
     lastKind = kind;
+    lastLookupQuery = toteNumber;
     sellableAllowed = allowSellable;
     buildTableHead();
     renderSourceStatus(response.sourceStatus ?? {}, response.sourceMessages ?? {}, response.timings ?? {});
@@ -867,7 +863,7 @@ autoCopyInput.addEventListener('change', () => {
 const lookupPanelEl = document.getElementById('tab-lookup');
 window.addEventListener('focus', () => {
   if (lookupPanelEl.hidden) return;
-  if (document.activeElement !== filterInput && document.activeElement !== amazonRateInput && !toteInput.disabled) {
+  if (document.activeElement !== filterInput && !toteInput.disabled) {
     toteInput.focus();
   }
 });

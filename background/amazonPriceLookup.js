@@ -27,7 +27,7 @@ function pickSearchPrice(results) {
 const failure = (response) => ({ status: response.status === 'blocked' ? 'blocked' : 'error', price: null, message: response.httpStatus ? `HTTP ${response.httpStatus}` : response.message });
 
 /**
- * Finds an amazon.com price for an ASIN:
+ * Finds an amazon.com.tr price for an ASIN:
  *   1. the product page's buy box price,
  *   2. when there is none (out of stock): the lowest other-seller offer,
  *   3. when there is none either: the median price of similar products
@@ -65,7 +65,7 @@ export function createAmazonPriceResolver({ fetchProduct, fetchOffers, fetchSear
       }
     }
 
-    // Not sold on amazon.com, or no price at all: similar products.
+    // Not sold on amazon.com.tr, or no price at all: similar products.
     const query = searchQueryFromTitle(title || fallbackTitle);
     if (!query) return { status: 'none', price: null, title };
     const searchResponse = await fetchSearch(query);

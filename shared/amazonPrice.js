@@ -1,4 +1,4 @@
-// Amazon.com price helpers shared by the parser (offscreen), the background
+// amazon.com.tr price helpers shared by the parser (offscreen), the background
 // lookup and the panel. Pure functions only, so they are unit-testable.
 
 const CURRENCY_MARKERS = [
@@ -35,8 +35,8 @@ export function parsePriceText(text) {
   if (!match) return null;
   const amount = parseAmount(match[0].trim());
   if (!Number.isFinite(amount) || amount <= 0) return null;
-  // amazon.com without a marker means dollars.
-  const currency = CURRENCY_MARKERS.find((marker) => marker.pattern.test(text))?.currency ?? 'USD';
+  // amazon.com.tr without a marker means lira.
+  const currency = CURRENCY_MARKERS.find((marker) => marker.pattern.test(text))?.currency ?? 'TRY';
   return { amount, currency };
 }
 
@@ -48,15 +48,9 @@ export function median(values) {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
-/**
- * The price in Turkish lira: TRY as is, USD with the panel's rate,
- * anything else unknown (null).
- */
-export function toTry(price, usdTryRate) {
-  if (!price) return null;
-  if (price.currency === 'TRY') return price.amount;
-  if (price.currency === 'USD' && usdTryRate > 0) return price.amount * usdTryRate;
-  return null;
+/** The price in Turkish lira, or null when it is in another currency. */
+export function toTry(price) {
+  return price?.currency === 'TRY' ? price.amount : null;
 }
 
 // Text colour by the TL value: above 2000 light blue, above 5000 dark
@@ -83,14 +77,14 @@ function formatPrice(price) {
 }
 
 const STATUS_TEXT = {
-  pending: { text: '…', title: "amazon.com'dan fiyat alınıyor" },
-  none: { text: 'Yok', title: "amazon.com'da ne bu ürünün ne de benzerlerinin fiyatı bulunamadı" },
+  pending: { text: '…', title: "amazon.com.tr'den fiyat alınıyor" },
+  none: { text: 'Yok', title: "amazon.com.tr'de ne bu ürünün ne de benzerlerinin fiyatı bulunamadı" },
   captcha: {
     text: 'Doğrulama',
-    title: "amazon.com robot doğrulaması istedi. Tarayıcıda amazon.com'u açıp doğrulamayı geçin, sonra tekrar arayın.",
+    title: "amazon.com.tr robot doğrulaması istedi. Tarayıcıda amazon.com.tr'yi açıp doğrulamayı geçin, sonra tekrar arayın.",
   },
-  blocked: { text: 'Engellendi', title: 'amazon.com isteği geri çevirdi (çok fazla istek). Biraz bekleyip tekrar arayın.' },
-  error: { text: 'Hata', title: "amazon.com'a ulaşılamadı" },
+  blocked: { text: 'Engellendi', title: 'amazon.com.tr isteği geri çevirdi (çok fazla istek). Biraz bekleyip tekrar arayın.' },
+  error: { text: 'Hata', title: "amazon.com.tr'ye ulaşılamadı" },
 };
 
 /**
@@ -98,30 +92,27 @@ const STATUS_TEXT = {
  *
  * @param {object|null|undefined} result - from the AMAZON_PRICE message:
  *   { status: 'ok'|'approx'|..., source: 'buybox'|'offers'|'search', price, sampleCount }
- * @param {number} usdTryRate - TL for 1 USD, from the panel
  * @returns {{ text: string, title: string, tierClass: string|null }}
  */
-export function describeAmazonPrice(result, usdTryRate) {
+export function describeAmazonPrice(result) {
   if (!result) return { text: '-', title: '', tierClass: null };
   if (!result.price) {
     const known = STATUS_TEXT[result.status] ?? STATUS_TEXT.error;
     return { text: known.text, title: result.message ? `${known.title} (${result.message})` : known.title, tierClass: null };
   }
 
-  const tryAmount = toTry(result.price, usdTryRate);
+  const tryAmount = toTry(result.price);
   let text = formatPrice(result.price);
-  if (result.price.currency !== 'TRY' && tryAmount !== null) text += ` (${formatTry(tryAmount)})`;
 
-  let title = "amazon.com'daki güncel fiyat";
+  let title = "amazon.com.tr'deki güncel fiyat";
   if (result.source === 'offers') {
     text += ' · satıcı';
     title = "Amazon'un kendisinde stok yok; diğer satıcıların en düşük fiyatı";
   } else if (result.source === 'search') {
     text = `≈ ${text}`;
     const count = result.sampleCount ? `${result.sampleCount} ` : '';
-    title = `Ürün stokta yok; amazon.com'da benzer ${count}ürünün ortanca fiyatı (yaklaşık)`;
+    title = `Ürün stokta yok; amazon.com.tr'de benzer ${count}ürünün ortanca fiyatı (yaklaşık)`;
   }
-  if (result.price.currency === 'USD') title += ` · 1 USD = ${usdTryRate} TL`;
 
   return { text, title, tierClass: priceTierClass(tryAmount) };
 }
@@ -139,4 +130,20 @@ export function searchQueryFromTitle(title, maxWords = 10) {
     .filter(Boolean)
     .slice(0, maxWords)
     .join(' ');
+}
+
+/**
+ * For an ASIN search: the table rows plus one bare row for that ASIN when
+ * the warehouse tools returned none for it (e.g. not logged in), so its
+ * amazon.com.tr price can still be shown. The added row is marked
+ * `amazonOnly` so it can be dropped again when the price box is unticked.
+ *
+ * @param {object[]} rows
+ * @param {string} query - what was searched
+ */
+export function withAmazonOnlyRow(rows, query) {
+  const asin = String(query ?? '').trim().toUpperCase();
+  if (!/^B0[A-Z0-9]{8}$/.test(asin)) return rows;
+  if (rows.some((row) => String(row.asin ?? '').toUpperCase() === asin)) return rows;
+  return [...rows, { asin, amazonOnly: true }];
 }

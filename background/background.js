@@ -600,7 +600,7 @@ async function fetchStowReport({ warehouseId, queryHash, timeRanges, departments
 
 startRozetWatch({ fetchPagedSection, mapWithConcurrency });
 
-// "Amazon fiyatı" box: the panel asks one ASIN at a time after the table
+// "Amazon fiyatı" box (amazon.com.tr): the panel asks one ASIN at a time after the table
 // is drawn, so prices never slow the lookup itself.
 const getAmazonPrice = createAmazonPriceResolver({
   fetchProduct: fetchAmazonProductPage,

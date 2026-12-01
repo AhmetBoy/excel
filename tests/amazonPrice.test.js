@@ -7,6 +7,7 @@ import {
   priceTierClass,
   searchQueryFromTitle,
   toTry,
+  withAmazonOnlyRow,
 } from '../shared/amazonPrice.js';
 import {
   parseAmazonOffersHtml,
@@ -14,6 +15,7 @@ import {
   parseAmazonSearchHtml,
 } from '../shared/parsers/amazonPriceParser.js';
 import { createAmazonPriceResolver } from '../background/amazonPriceLookup.js';
+import { fetchAmazonProductPage } from '../background/services/amazonService.js';
 
 describe('parsePriceText', () => {
   it('reads dollar, lira and grouped amounts', () => {
@@ -22,6 +24,12 @@ describe('parsePriceText', () => {
     expect(parsePriceText('1.234,50 TL')).toEqual({ amount: 1234.5, currency: 'TRY' });
     expect(parsePriceText('$25')).toEqual({ amount: 25, currency: 'USD' });
     expect(parsePriceText('$12,000')).toEqual({ amount: 12000, currency: 'USD' });
+  });
+
+  it('reads amazon.com.tr prices, lira when no marker', () => {
+    expect(parsePriceText('6.250,95TL')).toEqual({ amount: 6250.95, currency: 'TRY' });
+    expect(parsePriceText('6.250,95 TL')).toEqual({ amount: 6250.95, currency: 'TRY' });
+    expect(parsePriceText('1.299')).toEqual({ amount: 1299, currency: 'TRY' });
   });
 
   it('keeps the lower end of a range and rejects empty text', () => {
@@ -42,24 +50,28 @@ describe('price tiers', () => {
     expect(priceTierClass(null)).toBeNull();
   });
 
-  it('converts dollars with the rate, keeps lira', () => {
-    expect(toTry({ amount: 100, currency: 'USD' }, 40)).toBe(4000);
-    expect(toTry({ amount: 100, currency: 'TRY' }, 40)).toBe(100);
-    expect(toTry({ amount: 100, currency: 'EUR' }, 40)).toBeNull();
+  it('keeps lira, no conversion for other currencies', () => {
+    expect(toTry({ amount: 100, currency: 'TRY' })).toBe(100);
+    expect(toTry({ amount: 100, currency: 'USD' })).toBeNull();
+    expect(toTry(null)).toBeNull();
   });
 
   it('describes a cell', () => {
-    const ok = describeAmazonPrice({ status: 'ok', source: 'buybox', price: { amount: 400, currency: 'USD' } }, 40);
-    expect(ok.text).toBe('$400.00 (16.000 TL)');
+    const ok = describeAmazonPrice({ status: 'ok', source: 'buybox', price: { amount: 16000, currency: 'TRY' } });
+    expect(ok.text).toBe('16.000 TL');
     expect(ok.tierClass).toBe('price-tier-orange');
 
-    const approx = describeAmazonPrice({ status: 'approx', source: 'search', sampleCount: 5, price: { amount: 60, currency: 'USD' } }, 40);
-    expect(approx.text.startsWith('≈ $60.00')).toBe(true);
+    const offer = describeAmazonPrice({ status: 'approx', source: 'offers', price: { amount: 6250.95, currency: 'TRY' } });
+    expect(offer.text).toBe('6.251 TL · satıcı');
+    expect(offer.tierClass).toBe('price-tier-darkblue');
+
+    const approx = describeAmazonPrice({ status: 'approx', source: 'search', sampleCount: 5, price: { amount: 2400, currency: 'TRY' } });
+    expect(approx.text).toBe('≈ 2.400 TL');
     expect(approx.tierClass).toBe('price-tier-lightblue');
 
-    expect(describeAmazonPrice({ status: 'captcha', price: null }, 40).text).toBe('Doğrulama');
-    expect(describeAmazonPrice({ status: 'pending' }, 40).text).toBe('…');
-    expect(describeAmazonPrice(undefined, 40).text).toBe('-');
+    expect(describeAmazonPrice({ status: 'captcha', price: null }).text).toBe('Doğrulama');
+    expect(describeAmazonPrice({ status: 'pending' }).text).toBe('…');
+    expect(describeAmazonPrice(undefined).text).toBe('-');
   });
 });
 
@@ -95,10 +107,22 @@ describe('amazon parsers', () => {
     expect(parseAmazonProductHtml(html).price).toEqual({ amount: 1234.5, currency: 'USD' });
   });
 
+  it('reads an amazon.com.tr buy box (live markup, 2026-12)', () => {
+    const html = `<div id="dp"><span id="productTitle"> Razer Blackshark V2 Hyperspeed </span>
+      <div id="corePriceDisplay_desktop_feature_div">
+        <span class="a-price aok-align-center priceToPay"><span class="a-offscreen">6.250,95 TL</span>
+        <span aria-hidden="true"><span class="a-price-whole">6.250<span class="a-price-decimal">,</span></span><span class="a-price-fraction">95</span><span class="a-price-symbol">TL</span></span></span>
+      </div></div>`;
+    expect(parseAmazonProductHtml(html).price).toEqual({ amount: 6250.95, currency: 'TRY' });
+  });
+
   it('sees an out of stock page and the bot check', () => {
     const out = parseAmazonProductHtml('<span id="productTitle">A</span><div id="availability"> Currently unavailable. </div>');
     expect(out).toMatchObject({ found: true, price: null, unavailable: true });
     expect(parseAmazonProductHtml('<form action="/errors/validateCaptcha"></form>').captcha).toBe(true);
+    const interstitial = `<html><head><meta http-equiv="refresh" content="5; URL='/s?k=x&bm-verify=AAQ'"></head><body></body></html>`;
+    expect(parseAmazonSearchHtml(interstitial).captcha).toBe(true);
+    expect(parseAmazonProductHtml(interstitial).captcha).toBe(true);
   });
 
   it('reads offers and search results', () => {
@@ -171,5 +195,40 @@ describe('createAmazonPriceResolver', () => {
     expect((await get('B0')).status).toBe('captcha');
     await get('B0');
     expect(fetchProduct).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('fetchAmazonProductPage', () => {
+  const interstitial = `<html><head><meta http-equiv="refresh" content="5; URL='/dp/B0?bm-verify=AAQ'"></head></html>`;
+  const respond = (html) => ({ ok: true, status: 200, text: async () => html });
+
+  it('asks again when the first answer is the bm-verify interstitial', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(respond(interstitial)).mockResolvedValueOnce(respond('<span id="productTitle">A</span>'));
+    vi.stubGlobal('fetch', fetchMock);
+    const wait = vi.fn(async () => {});
+    const result = await fetchAmazonProductPage('B0', { wait });
+    expect(result).toEqual({ status: 'ok', html: '<span id="productTitle">A</span>' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0][0]).toBe('https://www.amazon.com.tr/dp/B0?th=1&psc=1');
+    vi.unstubAllGlobals();
+  });
+
+  it('gives the interstitial back after the retries', async () => {
+    const fetchMock = vi.fn(async () => respond(interstitial));
+    vi.stubGlobal('fetch', fetchMock);
+    const result = await fetchAmazonProductPage('B0', { wait: async () => {} });
+    expect(parseAmazonProductHtml(result.html).captcha).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('withAmazonOnlyRow', () => {
+  it('adds a bare row for a searched ASIN the warehouse tools did not return', () => {
+    expect(withAmazonOnlyRow([], 'b084xssx5y')).toEqual([{ asin: 'B084XSSX5Y', amazonOnly: true }]);
+    const rows = [{ asin: 'B084XSSX5Y', title: 'Rexona' }];
+    expect(withAmazonOnlyRow(rows, 'B084XSSX5Y')).toBe(rows);
+    expect(withAmazonOnlyRow(rows, 'X002J1RFBD')).toBe(rows);
+    expect(withAmazonOnlyRow([], 'LPNUIN13354754')).toEqual([]);
   });
 });
