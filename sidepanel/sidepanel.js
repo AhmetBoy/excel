@@ -21,6 +21,7 @@ import { lpnGuidance } from '../shared/lpnGuidance.js';
 import { isFeatureAllowed } from '../shared/access.js';
 import { renderUserResults } from './userResults.js';
 import { renderLocationResults } from './locationResults.js';
+import { describeAmazonPrice } from '../shared/amazonPrice.js';
 
 const form = document.getElementById('search-form');
 const toteInput = document.getElementById('tote-input');
@@ -53,7 +54,10 @@ showImagesInput.addEventListener('change', () => {
 });
 
 function visibleColumns() {
-  const columns = columnsForKind(currentColumns, lastKind, { showImages: showImagesInput.checked });
+  const columns = columnsForKind(currentColumns, lastKind, {
+    showImages: showImagesInput.checked,
+    showAmazonPrice: amazonPriceInput.checked,
+  });
   // "İşlem" only when a row can be changed to Sellable.
   const showSellable = sellableAllowed && lastRows.some(needsSellableFix);
   return showSellable ? columns : columns.filter((column) => column.key !== 'sellableAction');
@@ -98,6 +102,101 @@ for (const input of Object.values(sourceToggleInputs)) {
     toteInput.focus();
   });
 }
+
+// "Amazon fiyatı": amazon.com price per product, asked after the table is
+// drawn (one ASIN at a time, a couple in parallel) so the lookup isn't slowed.
+const AMAZON_PRICE_STORAGE_KEY = 'toteLookupAmazonPrice';
+const AMAZON_RATE_STORAGE_KEY = 'toteLookupUsdTryRate';
+// Starting value only; the panel shows it next to the box to be kept current.
+const DEFAULT_USD_TRY_RATE = 50;
+const MAX_PARALLEL_AMAZON_REQUESTS = 2;
+// Bot check / too many requests: asking for the rest would only make it worse.
+const AMAZON_STOP_STATUSES = new Set(['captcha', 'blocked']);
+const amazonPriceInput = document.getElementById('amazon-price-input');
+const amazonRateLabel = document.getElementById('amazon-rate-label');
+const amazonRateInput = document.getElementById('amazon-rate-input');
+
+function usdTryRate() {
+  const rate = Number(amazonRateInput.value);
+  return rate > 0 ? rate : DEFAULT_USD_TRY_RATE;
+}
+
+async function loadAmazonSettings() {
+  const data = await chrome.storage.local.get([AMAZON_PRICE_STORAGE_KEY, AMAZON_RATE_STORAGE_KEY]);
+  amazonPriceInput.checked = data[AMAZON_PRICE_STORAGE_KEY] === true;
+  amazonRateInput.value = String(data[AMAZON_RATE_STORAGE_KEY] ?? DEFAULT_USD_TRY_RATE);
+  amazonRateLabel.hidden = !amazonPriceInput.checked;
+}
+
+function buildAmazonPriceCell(row) {
+  const { text, title, tierClass } = describeAmazonPrice(row.amazonPrice, usdTryRate());
+  const span = document.createElement('span');
+  span.className = tierClass ? `amazon-price ${tierClass}` : 'amazon-price';
+  span.textContent = text;
+  if (title) span.title = title;
+  return span;
+}
+
+/**
+ * Fills the Amazon Fiyat column for the rows on screen. Rows already
+ * priced are kept; an answer for an older lookup is dropped.
+ */
+async function loadAmazonPrices() {
+  if (!amazonPriceInput.checked) return;
+  const seq = lookupSeq;
+  const titles = new Map();
+  for (const row of lastRows) {
+    const done = row.amazonPrice && row.amazonPrice.status !== 'error' && !AMAZON_STOP_STATUSES.has(row.amazonPrice.status);
+    if (row.asin && !done && !titles.has(row.asin)) titles.set(row.asin, row.title ?? null);
+  }
+  if (titles.size === 0) return;
+
+  const setPrice = (asin, result) => {
+    for (const row of lastRows) if (row.asin === asin) row.amazonPrice = result;
+  };
+  for (const asin of titles.keys()) setPrice(asin, { status: 'pending' });
+  applyFilterAndRender();
+
+  const queue = [...titles.keys()];
+  let stopResult = null;
+  const worker = async () => {
+    while (queue.length > 0) {
+      const asin = queue.shift();
+      let result = stopResult;
+      if (!result) {
+        try {
+          result = await chrome.runtime.sendMessage({ type: 'AMAZON_PRICE', asin, title: titles.get(asin) });
+        } catch (error) {
+          result = { status: 'error', price: null, message: String(error?.message ?? error) };
+        }
+        result ??= { status: 'error', price: null };
+        if (AMAZON_STOP_STATUSES.has(result.status)) stopResult = result;
+      }
+      if (seq !== lookupSeq) return;
+      setPrice(asin, result);
+      applyFilterAndRender();
+    }
+  };
+  await Promise.all(Array.from({ length: MAX_PARALLEL_AMAZON_REQUESTS }, worker));
+}
+
+amazonPriceInput.addEventListener('change', () => {
+  chrome.storage.local.set({ [AMAZON_PRICE_STORAGE_KEY]: amazonPriceInput.checked });
+  amazonRateLabel.hidden = !amazonPriceInput.checked;
+  buildTableHead();
+  applyFilterAndRender();
+  // Ticked after a search: price the table already on screen.
+  loadAmazonPrices();
+  toteInput.focus();
+});
+
+amazonRateInput.addEventListener('change', () => {
+  if (Number(amazonRateInput.value) > 0) {
+    chrome.storage.local.set({ [AMAZON_RATE_STORAGE_KEY]: Number(amazonRateInput.value) });
+  }
+  applyFilterAndRender();
+});
+
 const COPY_FEEDBACK_MS = 1500;
 const NOT_PERMITTED_TOAST_MESSAGE = 'NOT_PERMITTED ISS';
 const HRV_TOAST_MESSAGE = 'HRV ÜRÜN';
@@ -590,7 +689,7 @@ function applyFilterAndRender() {
         ? 'cell-hrv'
         : null
       : cellHighlightClass(row, key, highlightContext),
-    (row) => buildSellableButton(row)
+    (row, key) => (key === 'amazonPrice' ? buildAmazonPriceCell(row) : buildSellableButton(row))
   );
 }
 
@@ -650,6 +749,7 @@ async function runLookup(toteNumber, kind = 'container') {
     if (hasHighValue(lastRows)) {
       showToast(HRV_TOAST_MESSAGE, { variant: 'info' });
     }
+    loadAmazonPrices();
   } catch (error) {
     if (seq !== lookupSeq) return;
     renderToteVerdict([]);
@@ -767,13 +867,13 @@ autoCopyInput.addEventListener('change', () => {
 const lookupPanelEl = document.getElementById('tab-lookup');
 window.addEventListener('focus', () => {
   if (lookupPanelEl.hidden) return;
-  if (document.activeElement !== filterInput && !toteInput.disabled) {
+  if (document.activeElement !== filterInput && document.activeElement !== amazonRateInput && !toteInput.disabled) {
     toteInput.focus();
   }
 });
 
 async function init() {
-  await Promise.all([loadColumnOrder(), loadAutoCopy(), loadSourceToggles()]);
+  await Promise.all([loadColumnOrder(), loadAutoCopy(), loadSourceToggles(), loadAmazonSettings()]);
   buildTableHead();
   toteInput.focus();
 }

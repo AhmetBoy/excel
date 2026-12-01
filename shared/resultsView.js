@@ -17,6 +17,9 @@ export const COLUMNS = [
   { key: 'fnSku', label: 'FNSku' },
   { key: 'lpn', label: 'LPN' },
   { key: 'title', label: 'Title' },
+  // amazon.com price, filled by the panel after the lookup when the
+  // "Amazon fiyatı" box is ticked; hidden otherwise.
+  { key: 'amazonPrice', label: 'Amazon Fiyat', toggle: 'amazonPrice' },
   { key: 'quantity', label: 'Quantity' },
   { key: 'owner', label: 'Owner' },
   { key: 'expirationDate', label: 'Expiration Date' },
@@ -110,14 +113,17 @@ export function describePrep(row) {
  * @param {string} kind - 'container' | 'location' | 'product'
  */
 /**
- * @param {{ showImages?: boolean }} [options] - false drops the Görsel column
+ * @param {{ showImages?: boolean, showAmazonPrice?: boolean }} [options] -
+ *   showImages false drops the Görsel column; showAmazonPrice true adds
+ *   the Amazon Fiyat column
  */
-export function columnsForKind(columns, kind, { showImages = true } = {}) {
+export function columnsForKind(columns, kind, { showImages = true, showAmazonPrice = false } = {}) {
   return columns.filter(
     (column) =>
       (kind === 'product' || !column.productOnly) &&
       (kind === 'container' || !column.toteOnly) &&
-      (showImages || column.toggle !== 'images')
+      (showImages || column.toggle !== 'images') &&
+      (showAmazonPrice || column.toggle !== 'amazonPrice')
   );
 }
 
@@ -258,7 +264,7 @@ export function renderRows(tbody, rows, columns = COLUMNS, getCellClass = null, 
       const td = document.createElement('td');
       if (column.key === 'image') {
         td.appendChild(imageCell(row));
-      } else if (column.key === 'sellableAction') {
+      } else if (column.key === 'sellableAction' || column.key === 'amazonPrice') {
         const node = getCellNode?.(row, column.key);
         if (node) td.appendChild(node);
       } else {

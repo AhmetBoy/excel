@@ -18,6 +18,8 @@ import { fetchHistoryByDay } from '../shared/historyByDay.js';
 import { shiftOf } from '../shared/shifts.js';
 import { isFeatureAllowed } from '../shared/access.js';
 import { openToteInReceive } from './services/receiveService.js';
+import { fetchAmazonOffers, fetchAmazonProductPage, fetchAmazonSearch } from './services/amazonService.js';
+import { createAmazonPriceResolver } from './amazonPriceLookup.js';
 
 // Without this, clicking the toolbar icon does nothing because there is
 // no action.default_popup - the side panel must be opened explicitly.
@@ -597,6 +599,25 @@ async function fetchStowReport({ warehouseId, queryHash, timeRanges, departments
 }
 
 startRozetWatch({ fetchPagedSection, mapWithConcurrency });
+
+// "Amazon fiyatı" box: the panel asks one ASIN at a time after the table
+// is drawn, so prices never slow the lookup itself.
+const getAmazonPrice = createAmazonPriceResolver({
+  fetchProduct: fetchAmazonProductPage,
+  fetchOffers: fetchAmazonOffers,
+  fetchSearch: fetchAmazonSearch,
+  parse: parseViaOffscreen,
+});
+
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.type !== 'AMAZON_PRICE') return undefined;
+
+  getAmazonPrice(message.asin, message.title)
+    .then(sendResponse)
+    .catch((error) => sendResponse({ status: 'error', price: null, message: String(error?.message ?? error) }));
+
+  return true;
+});
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type !== 'FETCH_STOW_REPORT') return undefined;

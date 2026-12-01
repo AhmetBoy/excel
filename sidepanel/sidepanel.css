@@ -2394,3 +2394,34 @@ body.locked #login-screen {
   font-family: ui-monospace, monospace;
   white-space: nowrap;
 }
+
+/* Amazon fiyatı: text colour by the TL value (no background) */
+#amazon-rate-input {
+  width: 56px;
+  font-size: 12px;
+}
+
+.amazon-price {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.amazon-price.price-tier-lightblue {
+  color: #2b9be0;
+  font-weight: 700;
+}
+
+.amazon-price.price-tier-darkblue {
+  color: #0b3a8c;
+  font-weight: 700;
+}
+
+.amazon-price.price-tier-orange {
+  color: #e67600;
+  font-weight: 700;
+}
+
+.amazon-price.price-tier-red {
+  color: #d01919;
+  font-weight: 700;
+}

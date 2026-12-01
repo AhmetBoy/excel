@@ -1,0 +1,175 @@
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from 'vitest';
+import {
+  describeAmazonPrice,
+  median,
+  parsePriceText,
+  priceTierClass,
+  searchQueryFromTitle,
+  toTry,
+} from '../shared/amazonPrice.js';
+import {
+  parseAmazonOffersHtml,
+  parseAmazonProductHtml,
+  parseAmazonSearchHtml,
+} from '../shared/parsers/amazonPriceParser.js';
+import { createAmazonPriceResolver } from '../background/amazonPriceLookup.js';
+
+describe('parsePriceText', () => {
+  it('reads dollar, lira and grouped amounts', () => {
+    expect(parsePriceText('$1,299.99')).toEqual({ amount: 1299.99, currency: 'USD' });
+    expect(parsePriceText('TRY 1,234.56')).toEqual({ amount: 1234.56, currency: 'TRY' });
+    expect(parsePriceText('1.234,50 TL')).toEqual({ amount: 1234.5, currency: 'TRY' });
+    expect(parsePriceText('$25')).toEqual({ amount: 25, currency: 'USD' });
+    expect(parsePriceText('$12,000')).toEqual({ amount: 12000, currency: 'USD' });
+  });
+
+  it('keeps the lower end of a range and rejects empty text', () => {
+    expect(parsePriceText('$12.99 - $29.99')).toEqual({ amount: 12.99, currency: 'USD' });
+    expect(parsePriceText('')).toBeNull();
+    expect(parsePriceText('Currently unavailable')).toBeNull();
+  });
+});
+
+describe('price tiers', () => {
+  it('colours by the TL value', () => {
+    expect(priceTierClass(1999)).toBeNull();
+    expect(priceTierClass(2000)).toBeNull();
+    expect(priceTierClass(2001)).toBe('price-tier-lightblue');
+    expect(priceTierClass(5001)).toBe('price-tier-darkblue');
+    expect(priceTierClass(15001)).toBe('price-tier-orange');
+    expect(priceTierClass(30001)).toBe('price-tier-red');
+    expect(priceTierClass(null)).toBeNull();
+  });
+
+  it('converts dollars with the rate, keeps lira', () => {
+    expect(toTry({ amount: 100, currency: 'USD' }, 40)).toBe(4000);
+    expect(toTry({ amount: 100, currency: 'TRY' }, 40)).toBe(100);
+    expect(toTry({ amount: 100, currency: 'EUR' }, 40)).toBeNull();
+  });
+
+  it('describes a cell', () => {
+    const ok = describeAmazonPrice({ status: 'ok', source: 'buybox', price: { amount: 400, currency: 'USD' } }, 40);
+    expect(ok.text).toBe('$400.00 (16.000 TL)');
+    expect(ok.tierClass).toBe('price-tier-orange');
+
+    const approx = describeAmazonPrice({ status: 'approx', source: 'search', sampleCount: 5, price: { amount: 60, currency: 'USD' } }, 40);
+    expect(approx.text.startsWith('≈ $60.00')).toBe(true);
+    expect(approx.tierClass).toBe('price-tier-lightblue');
+
+    expect(describeAmazonPrice({ status: 'captcha', price: null }, 40).text).toBe('Doğrulama');
+    expect(describeAmazonPrice({ status: 'pending' }, 40).text).toBe('…');
+    expect(describeAmazonPrice(undefined, 40).text).toBe('-');
+  });
+});
+
+describe('helpers', () => {
+  it('median and search query', () => {
+    expect(median([3, 1, 2])).toBe(2);
+    expect(median([1, 2, 3, 10])).toBe(2.5);
+    expect(median([])).toBeNull();
+    expect(searchQueryFromTitle('Nivea Men (2 Pack) Krem, 150 ml | Mavi', 4)).toBe('Nivea Men Krem 150');
+  });
+});
+
+describe('amazon parsers', () => {
+  it('reads the buy box price and skips the list price', () => {
+    const html = `<div id="dp"><span id="productTitle"> Kulaklık  X </span>
+      <div id="corePriceDisplay_desktop_feature_div">
+        <span class="a-price a-text-price"><span class="a-offscreen">$59.99</span></span>
+        <span class="a-price priceToPay"><span class="a-offscreen">$39.99</span></span>
+      </div></div>`;
+    expect(parseAmazonProductHtml(html)).toEqual({
+      found: true,
+      captcha: false,
+      title: 'Kulaklık X',
+      price: { amount: 39.99, currency: 'USD' },
+      unavailable: false,
+    });
+  });
+
+  it('builds the price from whole/fraction when the offscreen text is empty', () => {
+    const html = `<span id="productTitle">A</span><div id="corePrice_feature_div">
+      <span class="a-price"><span class="a-offscreen"></span><span class="a-price-symbol">$</span>
+      <span class="a-price-whole">1,234<span class="a-price-decimal">.</span></span><span class="a-price-fraction">50</span></span></div>`;
+    expect(parseAmazonProductHtml(html).price).toEqual({ amount: 1234.5, currency: 'USD' });
+  });
+
+  it('sees an out of stock page and the bot check', () => {
+    const out = parseAmazonProductHtml('<span id="productTitle">A</span><div id="availability"> Currently unavailable. </div>');
+    expect(out).toMatchObject({ found: true, price: null, unavailable: true });
+    expect(parseAmazonProductHtml('<form action="/errors/validateCaptcha"></form>').captcha).toBe(true);
+  });
+
+  it('reads offers and search results', () => {
+    const offers = parseAmazonOffersHtml(`
+      <div id="aod-offer"><div id="aod-offer-heading">Used - Good</div><span class="a-price"><span class="a-offscreen">$10.00</span></span></div>
+      <div id="aod-offer"><div id="aod-offer-heading">New</div><span class="a-price"><span class="a-offscreen">$20.00</span></span></div>`);
+    expect(offers.offers.map((o) => o.price.amount)).toEqual([10, 20]);
+
+    const search = parseAmazonSearchHtml(`
+      <div data-component-type="s-search-result" data-asin="B1"><span class="a-price"><span class="a-offscreen">$30.00</span></span></div>
+      <div data-component-type="s-search-result" data-asin="B2"></div>
+      <div data-component-type="s-search-result" data-asin="B3"><span class="a-price"><span class="a-offscreen">$50.00</span></span></div>`);
+    expect(search.results).toEqual([
+      { asin: 'B1', price: { amount: 30, currency: 'USD' } },
+      { asin: 'B3', price: { amount: 50, currency: 'USD' } },
+    ]);
+  });
+});
+
+describe('createAmazonPriceResolver', () => {
+  const parsers = {
+    PARSE_AMAZON_PRODUCT_HTML: parseAmazonProductHtml,
+    PARSE_AMAZON_OFFERS_HTML: parseAmazonOffersHtml,
+    PARSE_AMAZON_SEARCH_HTML: parseAmazonSearchHtml,
+  };
+  const parse = async (type, html) => parsers[type](html);
+  const page = (html) => Promise.resolve({ status: 'ok', html });
+
+  it('uses the buy box price and caches it', async () => {
+    const fetchProduct = vi.fn(() =>
+      page('<span id="productTitle">A</span><div id="corePrice_feature_div"><span class="a-price"><span class="a-offscreen">$99.00</span></span></div>')
+    );
+    const get = createAmazonPriceResolver({ fetchProduct, fetchOffers: vi.fn(), fetchSearch: vi.fn(), parse });
+    expect(await get('B0')).toMatchObject({ status: 'ok', source: 'buybox', price: { amount: 99 } });
+    await get('B0');
+    expect(fetchProduct).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to the lowest new offer when out of stock', async () => {
+    const get = createAmazonPriceResolver({
+      fetchProduct: () => page('<span id="productTitle">A</span><div id="availability">Currently unavailable</div>'),
+      fetchOffers: () =>
+        page(`<div id="aod-offer"><div id="aod-offer-heading">Used</div><span class="a-price"><span class="a-offscreen">$5.00</span></span></div>
+              <div id="aod-offer"><div id="aod-offer-heading">New</div><span class="a-price"><span class="a-offscreen">$25.00</span></span></div>`),
+      fetchSearch: vi.fn(),
+      parse,
+    });
+    expect(await get('B0')).toMatchObject({ status: 'approx', source: 'offers', price: { amount: 25 } });
+  });
+
+  it('estimates from similar products when nothing else has a price', async () => {
+    const fetchSearch = vi.fn(() =>
+      page(['$10.00', '$30.00', '$1,000.00']
+        .map((p) => `<div data-component-type="s-search-result"><span class="a-price"><span class="a-offscreen">${p}</span></span></div>`)
+        .join(''))
+    );
+    const get = createAmazonPriceResolver({
+      fetchProduct: () => Promise.resolve({ status: 'not_found' }),
+      fetchOffers: vi.fn(),
+      fetchSearch,
+      parse,
+    });
+    expect(await get('B0', 'Nivea Krem 150 ml')).toMatchObject({ status: 'approx', source: 'search', price: { amount: 30 }, sampleCount: 3 });
+    expect(fetchSearch).toHaveBeenCalledWith('Nivea Krem 150 ml');
+  });
+
+  it('reports the bot check and does not cache it', async () => {
+    const fetchProduct = vi.fn(() => page('<form action="/errors/validateCaptcha"></form>'));
+    const get = createAmazonPriceResolver({ fetchProduct, fetchOffers: vi.fn(), fetchSearch: vi.fn(), parse });
+    expect((await get('B0')).status).toBe('captcha');
+    await get('B0');
+    expect(fetchProduct).toHaveBeenCalledTimes(2);
+  });
+});

@@ -75,6 +75,15 @@
         <input id="source-sideline-input" type="checkbox" />
         Sideline
       </label>
+      <label class="checkbox-label" title="Her ürünün güncel fiyatını amazon.com'dan getirir. Stokta yoksa diğer satıcıların fiyatı, o da yoksa benzer ürünlerin yaklaşık fiyatı (≈) yazılır. Renk TL değerine göre: 2.000+ açık mavi, 5.000+ koyu mavi, 15.000+ turuncu, 30.000+ kırmızı.">
+        <input id="amazon-price-input" type="checkbox" />
+        Amazon fiyatı
+      </label>
+      <label id="amazon-rate-label" class="checkbox-label" title="Dolar fiyatlarını TL'ye çevirmek (ve renklendirmek) için kur" hidden>
+        1 $ =
+        <input id="amazon-rate-input" type="number" min="0.01" step="0.01" />
+        TL
+      </label>
     </div>
 
     <section id="source-status" aria-live="polite"></section>
