@@ -2,7 +2,7 @@ import { median, searchQueryFromTitle } from '../shared/amazonPrice.js';
 
 // How many search results make the "similar products" estimate.
 export const SEARCH_SAMPLE_SIZE = 8;
-const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+export const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 // Answers worth remembering; a bot check or failed request is asked again.
 const CACHEABLE = new Set(['ok', 'approx', 'none']);
 
@@ -38,10 +38,12 @@ const failure = (response) => ({ status: response.status === 'blocked' ? 'blocke
  * @param {(asin: string) => Promise<object>} deps.fetchOffers
  * @param {(query: string) => Promise<object>} deps.fetchSearch
  * @param {(type: string, html: string) => Promise<object>} deps.parse - offscreen parser
+ * @param {{ get: (asin: string) => Promise<object|null>, set: (asin: string, result: object) => Promise<void> }} [deps.cache]
+ *   - where answers are kept (chrome.storage in the extension); in memory when omitted
  * @param {() => number} [deps.now]
  */
-export function createAmazonPriceResolver({ fetchProduct, fetchOffers, fetchSearch, parse, now = Date.now }) {
-  const cache = new Map();
+export function createAmazonPriceResolver({ fetchProduct, fetchOffers, fetchSearch, parse, cache, now = Date.now }) {
+  cache ??= memoryCache(now);
 
   async function resolve(asin, fallbackTitle) {
     const product = await fetchProduct(asin);
@@ -79,10 +81,23 @@ export function createAmazonPriceResolver({ fetchProduct, fetchOffers, fetchSear
 
   /** Cached for a few hours per ASIN, so re-scanning a tote asks Amazon once. */
   return async function getAmazonPrice(asin, fallbackTitle) {
-    const cached = cache.get(asin);
-    if (cached && now() - cached.at < CACHE_TTL_MS) return cached.result;
+    const cached = await cache.get(asin).catch(() => null);
+    if (cached) return cached;
     const result = await resolve(asin, fallbackTitle);
-    if (CACHEABLE.has(result.status)) cache.set(asin, { at: now(), result });
+    if (CACHEABLE.has(result.status)) await cache.set(asin, result).catch(() => {});
     return result;
+  };
+}
+
+function memoryCache(now) {
+  const entries = new Map();
+  return {
+    async get(asin) {
+      const entry = entries.get(asin);
+      return entry && now() - entry.at < CACHE_TTL_MS ? entry.result : null;
+    },
+    async set(asin, result) {
+      entries.set(asin, { at: now(), result });
+    },
   };
 }

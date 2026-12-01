@@ -19,7 +19,8 @@ import { shiftOf } from '../shared/shifts.js';
 import { isFeatureAllowed } from '../shared/access.js';
 import { openToteInReceive } from './services/receiveService.js';
 import { fetchAmazonOffers, fetchAmazonProductPage, fetchAmazonSearch } from './services/amazonService.js';
-import { createAmazonPriceResolver } from './amazonPriceLookup.js';
+import { createAmazonPriceCache } from './amazonPriceCache.js';
+import { CACHE_TTL_MS as AMAZON_PRICE_TTL_MS, createAmazonPriceResolver } from './amazonPriceLookup.js';
 
 // Without this, clicking the toolbar icon does nothing because there is
 // no action.default_popup - the side panel must be opened explicitly.
@@ -602,11 +603,15 @@ startRozetWatch({ fetchPagedSection, mapWithConcurrency });
 
 // "Amazon fiyatı" box (amazon.com.tr): the panel asks one ASIN at a time after the table
 // is drawn, so prices never slow the lookup itself.
+// Prices are kept in chrome.storage.local for 6 hours.
+const amazonPriceCache = createAmazonPriceCache({ storage: chrome.storage.local, ttlMs: AMAZON_PRICE_TTL_MS });
+amazonPriceCache.prune().catch(() => {});
 const getAmazonPrice = createAmazonPriceResolver({
   fetchProduct: fetchAmazonProductPage,
   fetchOffers: fetchAmazonOffers,
   fetchSearch: fetchAmazonSearch,
   parse: parseViaOffscreen,
+  cache: amazonPriceCache,
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {

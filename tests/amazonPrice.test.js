@@ -16,6 +16,7 @@ import {
 } from '../shared/parsers/amazonPriceParser.js';
 import { createAmazonPriceResolver } from '../background/amazonPriceLookup.js';
 import { fetchAmazonProductPage } from '../background/services/amazonService.js';
+import { createAmazonPriceCache } from '../background/amazonPriceCache.js';
 
 describe('parsePriceText', () => {
   it('reads dollar, lira and grouped amounts', () => {
@@ -230,5 +231,61 @@ describe('withAmazonOnlyRow', () => {
     expect(withAmazonOnlyRow(rows, 'B084XSSX5Y')).toBe(rows);
     expect(withAmazonOnlyRow(rows, 'X002J1RFBD')).toBe(rows);
     expect(withAmazonOnlyRow([], 'LPNUIN13354754')).toEqual([]);
+  });
+});
+
+describe('createAmazonPriceCache', () => {
+  // Same shape as chrome.storage.local.
+  function fakeStorage() {
+    const data = {};
+    return {
+      data,
+      get: async (key) => (key === null ? { ...data } : key in data ? { [key]: data[key] } : {}),
+      set: async (items) => Object.assign(data, items),
+      remove: async (keys) => keys.forEach((k) => delete data[k]),
+    };
+  }
+
+  it('keeps answers per ASIN until they expire', async () => {
+    let time = 1000;
+    const storage = fakeStorage();
+    const cache = createAmazonPriceCache({ storage, ttlMs: 100, now: () => time });
+    await cache.set('B1', { status: 'ok', price: { amount: 5, currency: 'TRY' } });
+    expect(storage.data['amazonPrice:B1'].at).toBe(1000);
+    expect(await cache.get('B1')).toMatchObject({ status: 'ok' });
+    expect(await cache.get('B2')).toBeNull();
+    time = 1100;
+    expect(await cache.get('B1')).toBeNull();
+  });
+
+  it('prunes only expired price keys', async () => {
+    let time = 0;
+    const storage = fakeStorage();
+    storage.data.toteLookupAmazonPrice = true;
+    const cache = createAmazonPriceCache({ storage, ttlMs: 100, now: () => time });
+    await cache.set('OLD', { status: 'none' });
+    time = 150;
+    await cache.set('NEW', { status: 'none' });
+    expect(await cache.prune()).toBe(1);
+    expect(Object.keys(storage.data).sort()).toEqual(['amazonPrice:NEW', 'toteLookupAmazonPrice']);
+  });
+
+  it('serves the resolver from storage, so a restarted worker does not ask again', async () => {
+    const storage = fakeStorage();
+    const fetchProduct = vi.fn(async () => ({
+      status: 'ok',
+      html: '<span id="productTitle">A</span><div id="corePrice_feature_div"><span class="a-price"><span class="a-offscreen">99,00 TL</span></span></div>',
+    }));
+    const deps = {
+      fetchProduct,
+      fetchOffers: vi.fn(),
+      fetchSearch: vi.fn(),
+      parse: async (_type, html) => parseAmazonProductHtml(html),
+    };
+    const first = createAmazonPriceResolver({ ...deps, cache: createAmazonPriceCache({ storage, ttlMs: 1e9 }) });
+    expect(await first('B0')).toMatchObject({ status: 'ok', price: { amount: 99, currency: 'TRY' } });
+    const afterRestart = createAmazonPriceResolver({ ...deps, cache: createAmazonPriceCache({ storage, ttlMs: 1e9 }) });
+    expect(await afterRestart('B0')).toMatchObject({ status: 'ok', price: { amount: 99 } });
+    expect(fetchProduct).toHaveBeenCalledTimes(1);
   });
 });
