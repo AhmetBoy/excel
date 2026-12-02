@@ -6,7 +6,7 @@
 import { parseUserEntries } from '../shared/stowReportTable.js';
 import { formatLocalDateTime } from '../shared/shifts.js';
 import { DEFAULT_SETTINGS, SETTINGS_KEY, STATE_KEY } from '../shared/rozetWatch.js';
-import { STOW_TOOL } from '../shared/stowTool.js';
+import { STOW_TOOL, toolLabel } from '../shared/stowTool.js';
 import {
   ACTIVITY_KEY,
   classifyUser,
@@ -46,13 +46,6 @@ const STATES = {
 };
 const STATE_ORDER = ['active', 'other', 'idle', 'away', 'none'];
 
-const TOOL_LABELS = {
-  [STOW_TOOL]: 'Stow',
-  EachStow: 'Stow hata kaydı',
-  MoveItemsApp: 'Taşıma',
-  FCReceiveWebUIWebsi: 'Receive',
-};
-
 let entries = [];
 let activity = { users: {} };
 let scanState = {};
@@ -65,10 +58,6 @@ function el(tag, text, className) {
   if (text !== undefined && text !== null) node.textContent = String(text);
   if (className) node.className = className;
   return node;
-}
-
-function toolLabel(tool) {
-  return TOOL_LABELS[tool] ?? tool ?? '—';
 }
 
 function typeLabel(type) {
@@ -337,7 +326,20 @@ function renderInsights(rows, nowMs) {
   );
 }
 
-function floorBar(name, count, max, tooltip) {
+/** The people behind a bar, each with the aisle they are in. */
+function peopleList(people) {
+  const list = el('div', null, 'ua-floor-people');
+  for (const person of people) {
+    const chip = el('span', null, 'ua-person');
+    chip.append(el('span', person.name ?? person.login), el('span', person.aisle, 'ua-person-aisle'));
+    chip.title = `${person.name ?? 'Bilinmiyor'} (${person.login})\n${person.bin} · ${person.minutes ?? '?'} dk önce`;
+    list.append(chip);
+  }
+  return list;
+}
+
+function floorBar(name, count, max, tooltip, people) {
+  const block = el('div', null, 'ua-floor-block');
   const row = el('div', null, 'ua-floor-row');
   row.title = tooltip;
   const track = el('div', null, 'ua-floor-track');
@@ -345,12 +347,14 @@ function floorBar(name, count, max, tooltip) {
   fill.style.width = `${(count / max) * 100}%`;
   track.append(fill);
   row.append(el('span', name, 'ua-floor-name'), track, el('span', `${count} kişi`, 'ua-floor-count'));
-  return row;
+  block.append(row, peopleList(people));
+  return block;
 }
 
 /**
  * Associates currently doing the chosen action, per pick tower: A, B, C
- * with a bar per floor ("Kat 1 · 3 kişi"), D and M (one floor) as one bar.
+ * with a bar per floor ("Kat 1 · 3 kişi"), D and M (one floor) as one bar;
+ * under each bar the names of the people there.
  */
 function renderFloors(rows) {
   const { towers } = locationBreakdown(rows);
@@ -365,14 +369,14 @@ function renderFloors(rows) {
     const group = el('div', null, 'ua-tower');
     const name = `${tower.tower} Pick Tower`;
     if (!tower.multiFloor) {
-      group.append(floorBar(name, tower.count, max, `${name}: ${tower.count} kişi (tek kat)`));
+      group.append(floorBar(name, tower.count, max, `${name}: ${tower.count} kişi (tek kat)`, tower.people));
       return group;
     }
     const head = el('div', null, 'ua-tower-head');
     head.append(el('span', name), el('span', `${tower.count} kişi`, 'ua-tower-total'));
     const list = el('div', null, 'ua-floor-list');
-    for (const { floor, count } of tower.floors) {
-      list.append(floorBar(`Kat ${floor}`, count, max, `${name} Kat ${floor}: ${count} kişi`));
+    for (const { floor, count, people } of tower.floors) {
+      list.append(floorBar(`Kat ${floor}`, count, max, `${name} Kat ${floor}: ${count} kişi`, people));
     }
     group.append(head, list);
     return group;

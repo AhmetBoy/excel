@@ -12,6 +12,7 @@ import { parseSidelineResponse } from '../shared/parsers/sidelineParser.js';
 import { hasMorePages } from '../shared/parsers/containerHierarchyParser.js';
 import { analyzeStowErrors, buildHistoryDateFields } from '../shared/stowErrors.js';
 import { LOCATION_HISTORY_DAYS } from '../shared/locationStows.js';
+import { analyzeEmptyTote, EMPTY_TOTE_HISTORY_DAYS } from '../shared/emptyTote.js';
 import { startRozetWatch } from './rozetScanner.js';
 import { extractStows, RECENT_STOW_COUNT, USER_STOW_HISTORY_DAYS } from '../shared/stowActivity.js';
 import { fetchHistoryByDay } from '../shared/historyByDay.js';
@@ -701,6 +702,40 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     );
 
   return true; // keep the message channel open for the async response
+});
+
+/**
+ * Empty tote: what its recent Inventory History says (last stow, rows
+ * into its VT), with the product info of the row shown.
+ */
+async function emptyToteHistory(tote) {
+  const history = await fetchHistoryByDay(fetchPagedSection, {
+    s: tote,
+    days: EMPTY_TOTE_HISTORY_DAYS,
+    stopAfter: (items) => items.length > 0,
+  });
+  const result = analyzeEmptyTote(history.items, tote);
+  const shown = [result.lastStow, result.lastAction].filter(Boolean);
+  const ids = [...new Set(shown.map((a) => (a.asin ?? a.fnSku ?? '').toUpperCase()).filter(Boolean))];
+  const product = await resolveProducts(ids);
+  return {
+    status: history.status,
+    ...result,
+    products: Object.fromEntries(
+      product.matches.map((m) => [m.asin, { imageUrl: m.imageUrl, title: m.title ?? null, highValue: m.highValue }])
+    ),
+  };
+}
+
+// Asked by the panel after an empty tote is drawn, so the lookup isn't slowed.
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.type !== 'EMPTY_TOTE_HISTORY') return undefined;
+
+  emptyToteHistory(String(message.toteNumber ?? '').trim())
+    .then(sendResponse)
+    .catch((error) => sendResponse({ status: 'error', message: String(error?.message ?? error) }));
+
+  return true;
 });
 
 /** Checks and cleans the items the panel asks to change. */

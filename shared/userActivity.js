@@ -190,13 +190,19 @@ export function toolsSeen(summaries) {
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tool]) => tool);
 }
 
+function byAisle(a, b) {
+  return a.aisle.localeCompare(b.aisle) || (a.name ?? a.login).localeCompare(b.name ?? b.login, 'tr');
+}
+
 /**
  * Where the associates currently doing the chosen action are, per pick
  * tower and floor, and per aisle - e.g. two people stowing in the same aisle.
- * Single-floor towers (D, M) get no floor list.
+ * Single-floor towers (D, M) get no floor list. A Person is
+ * { login, name, aisle, bin, minutes }, ordered by aisle.
  *
  * @param {Array<{ classification: { state: string, action: object|null } }>} rows
- * @returns {{ towers: Array<{ tower: string, count: number, multiFloor: boolean, floors: Array<{ floor: string, count: number }> }>,
+ * @returns {{ towers: Array<{ tower: string, count: number, multiFloor: boolean, people: Person[],
+ *   floors: Array<{ floor: string, count: number, people: Person[] }> }>,
  *   crowdedAisles: Array<{ zone: string, tower: string, logins: string[] }> }}
  */
 export function locationBreakdown(rows) {
@@ -207,11 +213,17 @@ export function locationBreakdown(rows) {
     const zone = zoneOf(row.classification.action?.bin);
     if (!zone) continue;
     if (!towers.has(zone.tower)) {
-      towers.set(zone.tower, { tower: zone.tower, count: 0, multiFloor: zone.multiFloor, floors: new Map() });
+      towers.set(zone.tower, { tower: zone.tower, count: 0, multiFloor: zone.multiFloor, people: [], floors: new Map() });
     }
     const tower = towers.get(zone.tower);
     tower.count++;
-    if (zone.multiFloor) tower.floors.set(zone.floor, (tower.floors.get(zone.floor) ?? 0) + 1);
+    const { action, minutes } = row.classification;
+    const person = { login: row.login, name: row.name ?? null, aisle: zone.aisle, bin: action.bin, minutes: minutes ?? null };
+    tower.people.push(person);
+    if (zone.multiFloor) {
+      if (!tower.floors.has(zone.floor)) tower.floors.set(zone.floor, []);
+      tower.floors.get(zone.floor).push(person);
+    }
     if (!aisles.has(zone.label)) aisles.set(zone.label, { tower: zone.tower, logins: [] });
     aisles.get(zone.label).logins.push(row.login);
   }
@@ -220,8 +232,9 @@ export function locationBreakdown(rows) {
       .sort((a, b) => a.tower.localeCompare(b.tower))
       .map((tower) => ({
         ...tower,
+        people: [...tower.people].sort(byAisle),
         floors: [...tower.floors.entries()]
-          .map(([floor, count]) => ({ floor, count }))
+          .map(([floor, people]) => ({ floor, count: people.length, people: [...people].sort(byAisle) }))
           .sort((a, b) => Number(a.floor) - Number(b.floor)),
       })),
     crowdedAisles: [...aisles.entries()]

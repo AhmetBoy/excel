@@ -522,6 +522,7 @@ td.cell-image img {
 }
 
 #user-results img,
+#empty-tote img,
 #location-results img {
   cursor: zoom-in;
 }
@@ -655,23 +656,6 @@ th.dragging {
 
 .barcode-error {
   color: #c0392b;
-}
-
-.container-card details {
-  margin-top: 6px;
-}
-
-.container-card summary {
-  cursor: pointer;
-  color: #555;
-}
-
-.inventory-mini th {
-  cursor: default;
-}
-
-.inventory-mini td {
-  white-space: normal;
 }
 
 #barcode-form {
@@ -1656,19 +1640,7 @@ body.locked #login-screen {
   font-size: 11px;
 }
 
-/* Product images in the associate lookup (tote Inventory + pick-back lines) */
-.inventory-mini td.image-cell {
-  width: 52px;
-  padding: 2px;
-}
-
-.inventory-mini .product-image.small {
-  flex-basis: 48px;
-  width: 48px;
-  height: 48px;
-  background: #fff;
-}
-
+/* Product images in the associate lookup (pick-back lines) and an empty tote */
 .product-image.medium {
   flex: 0 0 64px;
   height: 64px;
@@ -2009,7 +1981,7 @@ body.locked #login-screen {
 }
 
 /* Single-floor tower (D, M): the tower name is the bar label. */
-.ua-tower > .ua-floor-row .ua-floor-name {
+.ua-tower > .ua-floor-block .ua-floor-name {
   width: 98px;
   font-weight: 700;
   color: #0b0b0b;
@@ -2419,4 +2391,139 @@ body.locked #login-screen {
 .amazon-price.price-tier-red {
   color: #d01919;
   font-weight: 700;
+}
+
+/* Analiz: names under each tower / floor bar */
+.ua-floor-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 3px 0 4px;
+}
+
+.ua-person {
+  display: inline-flex;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: #eaf2fc;
+  color: #0b0b0b;
+  font-size: 11px;
+}
+
+.ua-person-aisle {
+  color: #52514e;
+}
+
+/* Associate lookup: products of each tote/csX */
+.container-card .locbar-products {
+  margin-top: 6px;
+}
+
+#user-results .locbar-product-meta {
+  white-space: normal;
+}
+
+/* Empty tote: VT drop (orange), last stow (blue), other last action (grey) */
+#empty-tote {
+  margin-bottom: 8px;
+}
+
+.empty-tote-box {
+  border: 1px solid #c9ced6;
+  border-radius: 6px;
+  padding: 8px;
+  margin-bottom: 8px;
+}
+
+.empty-tote-vt {
+  border: 3px solid #f08c00;
+  background: #fff8ee;
+}
+
+.empty-tote-stow {
+  border: 2px solid #2a78d6;
+  background: #f3f8fe;
+}
+
+.empty-tote-title {
+  font-weight: 700;
+}
+
+.empty-tote-hint {
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.empty-tote-note {
+  margin-top: 2px;
+  font-size: 14px;
+}
+
+.empty-tote-scroll {
+  overflow-x: auto;
+  margin-top: 6px;
+}
+
+.empty-tote-table {
+  background: #fff;
+}
+
+.empty-tote-table th {
+  cursor: default;
+}
+
+.empty-tote-table td {
+  white-space: normal;
+  vertical-align: middle;
+}
+
+.empty-tote-vt .empty-tote-table td,
+.empty-tote-vt .empty-tote-table th {
+  border: 1px solid #f08c00;
+}
+
+.empty-tote-image .product-image {
+  width: 64px;
+}
+
+.empty-tote-product {
+  min-width: 140px;
+}
+
+.empty-tote-person {
+  font-weight: 700;
+}
+
+.empty-tote-sub {
+  font-size: 11px;
+  color: #666;
+}
+
+.empty-tote-failed {
+  font-size: 11px;
+  color: #c0392b;
+}
+
+/* Product scan: container kinds */
+#container-filter:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.container-chip {
+  padding: 3px 10px;
+  border: 1px solid #c9ced6;
+  border-radius: 12px;
+  background: #fff;
+  color: #1a1a1a;
+  font-size: 12px;
+}
+
+.container-chip.active {
+  background: #2a78d6;
+  border-color: #2a78d6;
+  color: #fff;
 }

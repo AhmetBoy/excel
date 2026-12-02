@@ -1,17 +1,10 @@
-import { displayOrMissing } from '../shared/normalize.js';
+import { productBarcodeOf, productBarcodes } from '../shared/locationBarcodes.js';
 import { describeSourceStatus } from '../shared/resultsView.js';
 import { countVariety, sumQuantity } from '../shared/toteChecks.js';
 import { HISTORY_DAYS, analyzeStowErrors, systemQuantityInBin } from '../shared/stowErrors.js';
 import { createBarcodeElement } from './barcodeDom.js';
+import { productBarcodeRow } from './productRow.js';
 import { productImage, renderStowActivity } from './stowActivity.js';
-
-const INVENTORY_COLUMNS = [
-  { key: 'asin', label: 'ASIN' },
-  { key: 'title', label: 'Title' },
-  { key: 'quantity', label: 'Qty' },
-  { key: 'disposition', label: 'Disposition' },
-  { key: 'consumer', label: 'Consumer' },
-];
 
 function el(tag, className, textContent) {
   const node = document.createElement(tag);
@@ -38,24 +31,20 @@ function productOf(productInfo, asin) {
   return { asin, ...(productInfo?.[asinKey(asin)] ?? {}) };
 }
 
-function inventoryTable(records, productInfo) {
-  const table = el('table', 'inventory-mini');
-  const headRow = el('tr');
-  headRow.appendChild(el('th', null, 'Görsel'));
-  for (const column of INVENTORY_COLUMNS) headRow.appendChild(el('th', null, column.label));
-  table.appendChild(el('thead')).appendChild(headRow);
-  const body = table.appendChild(el('tbody'));
-  for (const record of records) {
-    const row = el('tr');
-    const imageCell = el('td', 'image-cell');
-    imageCell.appendChild(productImage(productOf(productInfo, record.asin), 'small'));
-    row.appendChild(imageCell);
-    for (const column of INVENTORY_COLUMNS) {
-      row.appendChild(el('td', null, displayOrMissing(record[column.key])));
-    }
-    body.appendChild(row);
+// Not worth a label; PENDING_RESEARCH, EXPIRED, PROBLEM_SOLVE… are.
+const NORMAL_STATES = new Set(['SELLABLE', 'INVENTORY', 'UNOWNED']);
+
+/** Products of one tote/csX, shown open: image, barcode, quantity, title, states. */
+function productList(records, productInfo) {
+  const list = el('div', 'locbar-products');
+  for (const item of productBarcodes(records)) {
+    const states = records
+      .filter((record) => productBarcodeOf(record)?.code === item.code)
+      .flatMap((record) => [record.disposition, record.consumer])
+      .filter((state) => state && !NORMAL_STATES.has(asinKey(state)));
+    list.append(productBarcodeRow(item, productOf(productInfo, item.asin), { badges: [...new Set(states)] }));
   }
-  return table;
+  return list;
 }
 
 function systemQuantityText(binInventory, group) {
@@ -136,10 +125,7 @@ function containerCard(container, analysis, response, onOpenContainer) {
   card.appendChild(stowErrorBlock(container, analysis, response.binInventory, response.productInfo));
 
   if (container.inventory.records.length > 0) {
-    const details = el('details');
-    details.appendChild(el('summary', null, 'Inventory'));
-    details.appendChild(inventoryTable(container.inventory.records, response.productInfo));
-    card.appendChild(details);
+    card.appendChild(productList(container.inventory.records, response.productInfo));
   }
   return card;
 }

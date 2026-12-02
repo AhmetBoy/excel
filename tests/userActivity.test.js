@@ -119,7 +119,18 @@ describe('toolsSeen / locationBreakdown', () => {
       active('g', 'P-1-D140A110'),
       active('h', 'P-1-M201A110'),
     ];
-    expect(locationBreakdown(rows)).toEqual({
+    const { towers, crowdedAisles } = locationBreakdown(rows);
+    const logins = (people) => people.map((p) => p.login);
+    // Who is there: per tower and per floor.
+    expect(towers.map((t) => logins(t.people))).toEqual([['c', 'a', 'b'], ['e'], ['f', 'g'], ['h']]);
+    expect(towers[0].floors.map((f) => logins(f.people))).toEqual([['c'], ['a', 'b']]);
+    expect(towers[0].floors[1].people[0]).toMatchObject({ login: 'a', aisle: 'A219', bin: 'P-4-A219B151' });
+
+    const counts = towers.map(({ people: _people, floors, ...tower }) => ({
+      ...tower,
+      floors: floors.map(({ floor, count }) => ({ floor, count })),
+    }));
+    expect({ towers: counts, crowdedAisles }).toEqual({
       towers: [
         { tower: 'A', count: 3, multiFloor: true, floors: [{ floor: '2', count: 1 }, { floor: '4', count: 2 }] },
         { tower: 'B', count: 1, multiFloor: true, floors: [{ floor: '2', count: 1 }] },

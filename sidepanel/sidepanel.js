@@ -20,6 +20,10 @@ import { classifyLookupInput } from '../shared/lookupInput.js';
 import { lpnGuidance } from '../shared/lpnGuidance.js';
 import { isFeatureAllowed } from '../shared/access.js';
 import { renderUserResults } from './userResults.js';
+import { EMPTY_TOTE_MEMORY_MS, findInEmptyToteVts } from '../shared/emptyTote.js';
+import { renderEmptyTote, renderEmptyToteLoading, renderVtMatches } from './emptyTote.js';
+import { filterByContainerType } from '../shared/containerTypes.js';
+import { renderContainerFilter } from './productExtras.js';
 import { renderLocationResults } from './locationResults.js';
 import { describeAmazonPrice, withAmazonOnlyRow } from '../shared/amazonPrice.js';
 
@@ -74,6 +78,8 @@ const researchToteButton = document.getElementById('research-tote-button');
 const copyFeedbackEl = document.getElementById('copy-feedback');
 const autoCopyInput = document.getElementById('auto-copy-input');
 const userResultsEl = document.getElementById('user-results');
+const emptyToteEl = document.getElementById('empty-tote');
+const containerFilterEl = document.getElementById('container-filter');
 const locationResultsEl = document.getElementById('location-results');
 const lastToteKindEl = document.getElementById('last-tote-kind');
 
@@ -672,7 +678,7 @@ function renderLpnGuidance(response) {
 }
 
 function applyFilterAndRender() {
-  const filtered = filterRows(lastRows, filterInput.value);
+  const filtered = filterRows(filterByContainerType(lastRows, containerTypes), filterInput.value);
   const highlightContext = {
     moveNeeded: isMoveNeeded(lastRows),
     columnClass: dropZoneColumnClass(lastRows),
@@ -697,6 +703,49 @@ function applyFilterAndRender() {
 // started is dropped, so an old tote's rows can never land in the table.
 let lookupSeq = 0;
 
+const EMPTY_INVENTORY_STATUSES = new Set(['no_data', 'not_found']);
+
+// The empty tote scanned just before, for the product scanned next. Any scan
+// that isn't a product of its VT forgets it.
+let emptyTote = null;
+
+// Product scan: container kinds shown in the table (empty = all).
+const containerTypes = new Set();
+
+/** Empty tote: remembered, and its last actions read from Inventory History. */
+async function loadEmptyTote(toteNumber, seq) {
+  const entry = { tote: toteNumber, at: Date.now(), history: null };
+  emptyTote = entry;
+  renderEmptyToteLoading(emptyToteEl);
+  entry.historyPromise = chrome.runtime
+    .sendMessage({ type: 'EMPTY_TOTE_HISTORY', toteNumber })
+    .then((response) => response ?? { status: 'error', message: 'Arka plan betiğinden yanıt alınamadı. Eklentiyi yeniden yükleyin.' })
+    .catch((error) => ({ status: 'error', message: String(error?.message ?? error) }));
+  entry.history = await entry.historyPromise;
+  if (seq === lookupSeq) renderEmptyTote(emptyToteEl, entry.history);
+}
+
+/** Product scan: is it in the VT of the empty tote scanned just before? */
+async function showVtMatches(rows, seq) {
+  const entry = emptyTote;
+  if (!entry || Date.now() - entry.at > EMPTY_TOTE_MEMORY_MS) {
+    emptyTote = null;
+    return;
+  }
+  const matches = findInEmptyToteVts(rows, [entry]);
+  if (matches.length === 0) {
+    emptyTote = null;
+    return;
+  }
+  // Kept for the tote's other products.
+  entry.at = Date.now();
+  renderVtMatches(emptyToteEl, matches);
+  if (entry.history) return;
+  // History still loading: draw again once who / which tool is known.
+  await entry.historyPromise;
+  if (seq === lookupSeq) renderVtMatches(emptyToteEl, findInEmptyToteVts(rows, [entry]));
+}
+
 async function runLookup(toteNumber, kind = 'container') {
   const seq = ++lookupSeq;
   setLoading(true);
@@ -704,6 +753,9 @@ async function runLookup(toteNumber, kind = 'container') {
   retryButton.hidden = true;
   userResultsEl.hidden = true;
   locationResultsEl.hidden = true;
+  emptyToteEl.hidden = true;
+  containerFilterEl.hidden = true;
+  containerTypes.clear();
 
   try {
     const response = await chrome.runtime.sendMessage({ type: 'LOOKUP_TOTE', toteNumber, kind, sources: selectedSources() });
@@ -746,6 +798,17 @@ async function runLookup(toteNumber, kind = 'container') {
       showToast(HRV_TOAST_MESSAGE, { variant: 'info' });
     }
     loadAmazonPrices();
+    if (isTote && EMPTY_INVENTORY_STATUSES.has(response.sourceStatus?.inventory)) loadEmptyTote(toteNumber, seq);
+    else if (kind === 'product') {
+      const rows = response.rows ?? [];
+      const inventoryStatus = response.sourceStatus?.inventory;
+      // A failed Inventory request says nothing about the VT: keep the tote.
+      if (inventoryStatus === 'ok' || EMPTY_INVENTORY_STATUSES.has(inventoryStatus)) showVtMatches(rows, seq);
+      renderContainerFilter(containerFilterEl, rows, containerTypes, () => {
+        applyFilterAndRender();
+        renderLocationResults(locationResultsEl, { ...response, kind, rows: filterByContainerType(rows, containerTypes) });
+      });
+    } else emptyTote = null;
   } catch (error) {
     if (seq !== lookupSeq) return;
     renderToteVerdict([]);
@@ -762,6 +825,9 @@ async function runLookup(toteNumber, kind = 'container') {
 
 function hideToteResults() {
   renderToteVerdict([]);
+  emptyToteEl.hidden = true;
+  emptyTote = null;
+  containerFilterEl.hidden = true;
   locationResultsEl.hidden = true;
   filterBarEl.hidden = true;
   resultsWrapperEl.hidden = true;

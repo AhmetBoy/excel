@@ -13,6 +13,7 @@ import {
   productBarcodes,
 } from '../shared/locationBarcodes.js';
 import { createBarcodeElement } from './barcodeDom.js';
+import { productBarcodeRow } from './productRow.js';
 
 // Same storage the StowMap tab writes (see stowMapTab.js).
 const FLOORS_KEY = 'stowMap:floors';
@@ -85,8 +86,6 @@ function setStatus(text, level = 'info') {
 
 /* ---------- product barcodes of one bin ---------- */
 
-const KIND_LABELS = { lpn: 'LPN', fnsku: 'X', asin: 'B' };
-
 /**
  * @param {{ pending?: boolean, lpn?: boolean, hrv?: boolean } | null} filters - product
  *   filters; when one is on, a bin without a matching product is hidden
@@ -121,29 +120,9 @@ async function loadProducts(card, bin, filters) {
       box.replaceChildren(el('div', 'hint', "Inventory'de bu binde ürün yok (StowMap dosyası eski olabilir)."));
     } else {
       box.replaceChildren(
-        ...barcodes.map((item) => {
-          const product = productByAsin.get(item.asin);
-          const row = el('div', 'locbar-product');
-          const media = el('div', 'locbar-product-image');
-          if (product?.imageUrl) {
-            const img = document.createElement('img');
-            img.src = product.imageUrl;
-            img.alt = item.title ?? item.asin ?? '';
-            img.loading = 'lazy';
-            img.addEventListener('error', () => media.replaceChildren(el('span', 'image-missing', '—')));
-            media.append(img);
-          } else {
-            media.append(el('span', 'image-missing', '—'));
-          }
-          const body = el('div', 'locbar-product-body');
-          const meta = el('div', 'locbar-product-meta');
-          if (product?.highValue === true) meta.append(el('span', 'badge-hrv', 'HRV'), document.createTextNode(' '));
-          if (filters?.pending) meta.append(el('span', 'badge-pending', 'PENDING_RESEARCH'), document.createTextNode(' '));
-          meta.append(`${KIND_LABELS[item.kind]} · ${item.quantity} adet${item.title ? ` · ${item.title}` : ''}`);
-          body.append(createBarcodeElement(item.code), meta);
-          row.append(media, body);
-          return row;
-        })
+        ...barcodes.map((item) =>
+          productBarcodeRow(item, productByAsin.get(item.asin), { badges: filters?.pending ? ['PENDING_RESEARCH'] : [] })
+        )
       );
     }
     button.textContent = 'Yenile';
