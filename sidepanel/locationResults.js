@@ -1,5 +1,19 @@
 import { stowsForProduct, stowsIntoLocation, LOCATION_HISTORY_DAYS } from '../shared/locationStows.js';
 import { describeHrv } from '../shared/resultsView.js';
+import { productBarcodes } from '../shared/locationBarcodes.js';
+
+const KIND_LABELS = { lpn: 'LPN', fnsku: 'X ASIN', asin: 'ASIN' };
+
+/**
+ * The ids to scan for a product, by priority: each LPN, then the X ASIN,
+ * then the B ASIN (always listed last, also when an LPN / X is shown).
+ */
+export function productIds(product) {
+  const codes = productBarcodes(product.rows ?? []).map((item) => ({ ...item, label: KIND_LABELS[item.kind] }));
+  const asin = (product.asin ?? '').trim().toUpperCase();
+  if (asin && !codes.some((item) => item.code === asin)) codes.push({ code: asin, kind: 'asin', label: 'ASIN', quantity: null });
+  return codes;
+}
 
 function el(tag, className, textContent) {
   const node = document.createElement(tag);
@@ -14,11 +28,12 @@ function groupByProduct(rows) {
   for (const row of rows) {
     const key = (row.asin || row.fnSku || '').toUpperCase();
     if (!key) continue;
-    if (!groups.has(key)) groups.set(key, { ...row, quantityTotal: 0, containers: new Set() });
+    if (!groups.has(key)) groups.set(key, { ...row, quantityTotal: 0, containers: new Set(), rows: [] });
     const group = groups.get(key);
     const quantity = Number.parseInt(row.quantity, 10);
     if (Number.isFinite(quantity)) group.quantityTotal += quantity;
     if (row.container) group.containers.add(row.container);
+    group.rows.push(row);
   }
   return [...groups.values()];
 }
@@ -89,9 +104,16 @@ export function renderLocationResults(container, response) {
 
     const info = el('div', 'product-info');
     const head = el('div', 'product-head');
-    head.append(el('strong', null, product.asin ?? product.fnSku ?? '—'));
+    const ids = productIds(product);
+    // Several LPNs / X ASINs of the same product each get their quantity.
+    const multi = ids.filter((item) => item.quantity !== null).length > 1;
+    const idText = (item) => `${item.label}: ${item.code}${multi && item.quantity !== null ? ` (${item.quantity})` : ''}`;
+    const [main, ...others] = ids;
+    head.append(el('strong', null, main ? idText(main) : '—'));
     if (product.highValue === true) head.append(el('span', 'badge-hrv', 'HRV'));
-    info.append(head, el('div', 'product-title', product.title ?? ''));
+    info.append(head);
+    if (others.length > 0) info.append(el('div', 'product-ids', others.map(idText).join(' · ')));
+    info.append(el('div', 'product-title', product.title ?? ''));
 
     const meta = [`Adet: ${product.quantityTotal}`, `HRV: ${describeHrv(product)}`];
     if (!isLocation && product.containers.size > 0) meta.push(`Lokasyon: ${[...product.containers].join(', ')}`);

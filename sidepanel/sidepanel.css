@@ -2527,3 +2527,10 @@ body.locked #login-screen {
   border-color: #2a78d6;
   color: #fff;
 }
+
+/* Bin / product cards: further ids after the main one (LPN > X ASIN > ASIN) */
+.product-ids {
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+  color: #555;
+}
