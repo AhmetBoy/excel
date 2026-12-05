@@ -7,7 +7,7 @@ Set-Location $PSScriptRoot
 
 $version = (Get-Content manifest.json -Raw | ConvertFrom-Json).version
 New-Item -ItemType Directory -Force dist | Out-Null
-$zip = "dist\tote-lookup-assistant-$version.zip"
+$zip = "dist\fcstow-$version.zip"
 if (Test-Path $zip) { Remove-Item $zip -Confirm:$false }
 
 $include = @('manifest.json', 'icons', 'background', 'offscreen', 'shared', 'sidepanel')

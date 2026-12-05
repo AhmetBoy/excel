@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Warehouse Tote Lookup Assistant",
+  "name": "FCStow",
   "version": "0.1.0",
   "description": "Read-only helper that merges tote/product data from Inventory, Pandash, and QT into a single view. Does not modify inventory; the only write is opening a tote at a Receive station on request (no receive/stow/cancel).",
   "permissions": ["sidePanel", "offscreen", "storage", "unlimitedStorage", "clipboardWrite", "alarms", "notifications"],
@@ -28,7 +28,7 @@
     "128": "icons/icon128.png"
   },
   "action": {
-    "default_title": "Warehouse Tote Lookup Assistant",
+    "default_title": "FCStow",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png"
