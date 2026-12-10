@@ -65,13 +65,15 @@ function parseInventoryHtmlViaOffscreen(html) {
 
 /**
  * Runs `fn` over `items` with at most `limit` calls in flight, keeping
- * results in input order.
+ * results in input order. An aborted `signal` starts no further calls
+ * (the ones in flight finish) and rejects with the abort reason.
  */
-async function mapWithConcurrency(items, limit, fn) {
+async function mapWithConcurrency(items, limit, fn, signal = null) {
   const results = new Array(items.length);
   let next = 0;
   const worker = async () => {
     while (next < items.length) {
+      signal?.throwIfAborted();
       const index = next++;
       results[index] = await fn(items[index], index);
     }
@@ -128,7 +130,7 @@ const MAX_PARALLEL_SIDELINE_REQUESTS = 4;
  *
  * @returns {Promise<{ matches: Array<{asin: string, binDescription: string|null, status: string}>, status: string }>}
  */
-async function resolveSideline(toteNumber, asins) {
+async function resolveSideline(toteNumber, asins, signal = null) {
   if (asins.length === 0) return { matches: [], status: 'skipped_no_asin' };
 
   const matches = await mapWithConcurrency(asins, MAX_PARALLEL_SIDELINE_REQUESTS, async (asin) => {
@@ -137,7 +139,7 @@ async function resolveSideline(toteNumber, asins) {
     const parsed = parseSidelineResponse(response.text, asin);
     if (!parsed.valid) return { asin, binDescription: null, status: 'unexpected_response' };
     return { asin, binDescription: parsed.binDescription, status: parsed.found ? 'ok' : 'not_found' };
-  });
+  }, signal);
 
   const failed = matches.filter((m) => m.status !== 'ok' && m.status !== 'not_found');
   let status = 'ok';
@@ -190,13 +192,13 @@ async function fetchProductMatch(asin) {
  * @param {Map<string, Promise<object>>} [cache] - shared within one lookup so
  *   the same ASIN is fetched only once
  */
-async function resolveProducts(asins, cache = new Map()) {
+async function resolveProducts(asins, cache = new Map(), signal = null) {
   if (asins.length === 0) return { matches: [], status: 'skipped_no_asin' };
 
   const matches = await mapWithConcurrency(asins, MAX_PARALLEL_PRODUCT_REQUESTS, (asin) => {
     if (!cache.has(asin)) cache.set(asin, fetchProductMatch(asin));
     return cache.get(asin);
-  });
+  }, signal);
 
   const failed = matches.filter((m) => m.status !== 'ok');
   let status = 'ok';
@@ -216,7 +218,7 @@ const B_ASIN = /^B[A-Z0-9]{9}$/;
  * @param {string[]} asins
  * @returns {Promise<{ matches: Array<{asin: string, prep: string|null, status: string}>, status: string }>}
  */
-async function resolvePrep(asins) {
+async function resolvePrep(asins, signal = null) {
   const bAsins = [...new Set(asins.map((asin) => asin.trim().toUpperCase()))].filter((asin) => B_ASIN.test(asin));
   if (bAsins.length === 0) return { matches: [], status: 'skipped_no_asin' };
 
@@ -226,7 +228,7 @@ async function resolvePrep(asins) {
     const parsed = await parseViaOffscreen('PARSE_PREP_HTML', response.html);
     if (!parsed.found) return { asin, prep: null, status: 'unexpected_response' };
     return { asin, prep: parsed.instructions.join(', '), status: 'ok' };
-  });
+  }, signal);
 
   const failed = matches.filter((m) => m.status !== 'ok');
   let status = 'ok';
@@ -290,7 +292,7 @@ async function resolveLpnHistory(lpn) {
  * @param {{ qt?: boolean, sideline?: boolean }} [sources] - the panel's
  *   "QT" / "Sideline" checkboxes; a source left out is asked as before.
  */
-async function lookupTote(toteNumber, kind = 'container', sources = {}) {
+async function lookupTote(toteNumber, kind = 'container', sources = {}, signal = null) {
   const basePlan = SOURCE_PLAN[kind] ?? SOURCE_PLAN.container;
   const plan = {
     ...basePlan,
@@ -312,6 +314,8 @@ async function lookupTote(toteNumber, kind = 'container', sources = {}) {
     : skipped({ records: [] });
 
   const inventory = await timed('inventory', resolveInventory(toteNumber));
+  // "İptal" while Inventory was loading: ask nothing per product.
+  signal?.throwIfAborted();
   const distinctAsins = [...new Set(inventory.records.map((r) => r.asin).filter(Boolean))];
   // FC Research product is asked by FCSku (gives the lot's Expiration Date
   // too), by ASIN only for a row without an FCSku.
@@ -321,13 +325,13 @@ async function lookupTote(toteNumber, kind = 'container', sources = {}) {
 
   const [pandash, product, sideline, qt, history, prep, lpnHistory] = await Promise.all([
     timed('pandash', resolvePandash(distinctAsins)),
-    timed('product', resolveProducts(productIds)),
+    timed('product', resolveProducts(productIds, new Map(), signal)),
     plan.sideline
-      ? timed('sideline', resolveSideline(plan.sidelineContainer ?? toteNumber, distinctAsins))
+      ? timed('sideline', resolveSideline(plan.sidelineContainer ?? toteNumber, distinctAsins, signal))
       : skipped({ matches: [] }),
     qtPromise,
     historyPromise,
-    plan.prep ? timed('prep', resolvePrep(distinctAsins)) : skipped({ matches: [] }),
+    plan.prep ? timed('prep', resolvePrep(distinctAsins, signal)) : skipped({ matches: [] }),
     lpnHistoryAsked ? timed('history', resolveLpnHistory(toteNumber)) : skipped({ records: [] }),
   ]);
   timings.total = Date.now() - startedAt;
@@ -690,7 +694,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type !== 'LOOKUP_TOTE') return undefined;
 
-  lookupTote(message.toteNumber, message.kind, message.sources)
+  const controller = new AbortController();
+  if (message.lookupId) runningLookups.set(message.lookupId, controller);
+  lookupTote(message.toteNumber, message.kind, message.sources, controller.signal)
+    .finally(() => runningLookups.delete(message.lookupId))
     .then(sendResponse)
     .catch((error) =>
       sendResponse({
@@ -702,6 +709,16 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     );
 
   return true; // keep the message channel open for the async response
+});
+
+// Tote lookups in progress by the panel's lookupId, for "İptal".
+const runningLookups = new Map();
+
+chrome.runtime.onMessage.addListener((message) => {
+  if (message?.type !== 'LOOKUP_CANCEL') return undefined;
+  runningLookups.get(message.lookupId)?.abort(new Error('Arama iptal edildi.'));
+  runningLookups.delete(message.lookupId);
+  return undefined;
 });
 
 /**

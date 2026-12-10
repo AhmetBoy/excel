@@ -49,3 +49,15 @@ describe('access profiles', () => {
     expect(clash).toEqual({ ok: false, error: 'Bu şifre Admin profilinde kullanılıyor.' });
   });
 });
+
+describe('idle logout', () => {
+  it('expires a session after 30 minutes without activity', async () => {
+    const { isIdleExpired, IDLE_LOGOUT_MS } = await import('../shared/access.js');
+    expect(IDLE_LOGOUT_MS).toBe(30 * 60 * 1000);
+    const now = 1_000_000_000;
+    expect(isIdleExpired(now - IDLE_LOGOUT_MS + 1, now)).toBe(false);
+    expect(isIdleExpired(now - IDLE_LOGOUT_MS, now)).toBe(true);
+    // No activity recorded yet (session from before this feature): keep it.
+    expect(isIdleExpired(undefined, now)).toBe(false);
+  });
+});

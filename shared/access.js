@@ -5,6 +5,17 @@
 
 export const CONFIG_KEY = 'accessConfig'; // chrome.storage.local
 export const SESSION_KEY = 'accessSession'; // chrome.storage.session, cleared when Chrome closes
+// Last time the user clicked / typed / scrolled in the panel (ms), in
+// chrome.storage.session so every open panel shares it.
+export const ACTIVITY_KEY = 'accessLastActivity';
+// No activity for this long logs the profile out (back to the login screen).
+export const IDLE_LOGOUT_MS = 30 * 60 * 1000;
+
+/** True when a session last active at `lastActivity` has been idle too long. */
+export function isIdleExpired(lastActivity, now = Date.now(), limitMs = IDLE_LOGOUT_MS) {
+  if (!Number.isFinite(lastActivity)) return false;
+  return now - lastActivity >= limitMs;
+}
 
 export const ROLES = ['temel', 'tam', 'admin'];
 export const ROLE_LABELS = { temel: 'Temel', tam: 'Tam', admin: 'Admin' };

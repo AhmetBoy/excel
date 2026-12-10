@@ -460,6 +460,17 @@ td.cell-warn {
   color: #555;
 }
 
+#loading:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+#cancel-search-button {
+  padding: 2px 10px;
+  font-size: 12px;
+}
+
 #filter-bar {
   margin-bottom: 8px;
 }
@@ -561,6 +572,14 @@ th {
   top: 0;
   cursor: grab;
   user-select: none;
+}
+
+#results-head th.copyable {
+  cursor: pointer;
+}
+
+#results-head th.copyable:hover {
+  background: #e6eefb;
 }
 
 th.dragging {
@@ -673,6 +692,101 @@ th.dragging {
 
 #barcode-button {
   align-self: flex-start;
+}
+
+/* Barkod › Liste: layout (1 / 2 / 3 side by side) and "İkiye böl". */
+#barcode-layout-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+
+.barcode-layout-label {
+  font-weight: 600;
+}
+
+.barcode-layout-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.barcode-layout-options label {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+}
+
+#barcode-sides.is-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.barcode-side {
+  min-width: 0;
+}
+
+/* Split: each side scrolls on its own (height set by barcodeTab.js to
+   reach the footer), so the fixed side stays put. */
+#barcode-sides.is-split .barcode-side {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+}
+
+#barcode-sides.is-split .barcode-side + .barcode-side {
+  border-left: 1px dashed #ccc;
+  padding-left: 10px;
+}
+
+.barcode-side-title {
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+#barcode-fixed-input {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  resize: vertical;
+  margin-bottom: 10px;
+}
+
+#barcode-sides .barcode-grid.cols-2,
+#barcode-sides .barcode-grid.cols-3 {
+  display: grid;
+  gap: 10px;
+}
+
+#barcode-sides .barcode-grid.cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+#barcode-sides .barcode-grid.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* Narrower than one barcode's natural width: scale it down to fit. */
+#barcode-sides.is-split .barcode svg,
+#barcode-sides .barcode-grid.cols-2 .barcode svg,
+#barcode-sides .barcode-grid.cols-3 .barcode svg {
+  max-width: 100%;
+  height: auto;
+}
+
+#barcode-sides.is-split .barcode figcaption,
+#barcode-sides .barcode-grid.cols-2 .barcode figcaption,
+#barcode-sides .barcode-grid.cols-3 .barcode figcaption {
+  padding-left: 0;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
 /* Stow errors (PROBLEM_SOLVE) per container */

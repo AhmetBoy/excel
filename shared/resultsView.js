@@ -138,6 +138,37 @@ const CELL_RENDERERS = {
   prep: describePrep,
 };
 
+// Columns whose cells are pictures or buttons: nothing to copy.
+const NOT_COPYABLE = new Set(['image', 'sellableAction']);
+
+/** True when a click on the column's header can copy its values. */
+export function isCopyableColumn(key) {
+  return !NOT_COPYABLE.has(key);
+}
+
+const EMPTY_COPY_VALUES = new Set(['', '-', '—', '?']);
+
+/**
+ * The values of one column, one per row in row order, as the table shows
+ * them; empty, "-" and "?" cells are left out.
+ * @param {object[]} rows
+ * @param {string} key
+ * @param {(row: object) => string|null} [textOf] - text for a column the
+ *   panel draws itself (e.g. Amazon Fiyat)
+ * @returns {string[]}
+ */
+export function columnValues(rows, key, textOf = null) {
+  if (!isCopyableColumn(key)) return [];
+  const renderCell = CELL_RENDERERS[key];
+  return (rows ?? [])
+    .map((row) => {
+      if (textOf) return textOf(row);
+      return renderCell ? renderCell(row) : displayOrMissing(row[key]);
+    })
+    .map((text) => String(text ?? '').trim())
+    .filter((text) => !EMPTY_COPY_VALUES.has(text));
+}
+
 /**
  * Suppresses repeated DropZone display for rows sharing the same FNSku
  * (e.g. two inventory lines/lots of the same product in one tote), so the

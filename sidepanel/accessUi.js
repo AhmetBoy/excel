@@ -1,10 +1,14 @@
 // Login screen, per-profile tab visibility and the admin ("Yönetim") tab.
 // The panel starts with body.locked; nothing but the login form shows
 // until a password opens a profile. The session lives in
-// chrome.storage.session, so closing Chrome logs out.
+// chrome.storage.session, so closing Chrome logs out. 30 minutes without
+// a click, key press or scroll in the panel logs out too.
 
 import {
+  ACTIVITY_KEY,
   changePassword,
+  IDLE_LOGOUT_MS,
+  isIdleExpired,
   CONFIG_KEY,
   TEMEL_SELECTABLE_FEATURES,
   featuresForRole,
@@ -44,6 +48,8 @@ function applyRole() {
   document.body.classList.toggle('locked', !role);
   if (!role) {
     loginPassword.value = '';
+    loginError.textContent = idleLoggedOut ? IDLE_MESSAGE : '';
+    loginError.hidden = !idleLoggedOut;
     loginPassword.focus();
     return;
   }
@@ -74,11 +80,57 @@ loginForm.addEventListener('submit', async (event) => {
     return;
   }
   loginError.hidden = true;
-  await chrome.storage.session.set({ [SESSION_KEY]: { role: found, at: Date.now() } });
+  idleLoggedOut = false;
+  const now = Date.now();
+  lastActivityWrite = now;
+  await chrome.storage.session.set({ [SESSION_KEY]: { role: found, at: now }, [ACTIVITY_KEY]: now });
   // applyRole runs from storage.onChanged
 });
 
 logoutButton.addEventListener('click', () => chrome.storage.session.remove(SESSION_KEY));
+
+/* ---------- idle logout ---------- */
+
+// Activity is written at most this often (a scanner types many keys).
+const ACTIVITY_WRITE_MS = 30 * 1000;
+const IDLE_CHECK_MS = 30 * 1000;
+let lastActivityWrite = 0;
+// Set when this panel logged out for inactivity, to say so on the login screen.
+let idleLoggedOut = false;
+const IDLE_MESSAGE = `${IDLE_LOGOUT_MS / 60000} dakika işlem yapılmadığı için oturum kapatıldı.`;
+
+function noteActivity() {
+  if (!role) return;
+  const now = Date.now();
+  if (now - lastActivityWrite < ACTIVITY_WRITE_MS) return;
+  lastActivityWrite = now;
+  chrome.storage.session.set({ [ACTIVITY_KEY]: now });
+}
+
+for (const type of ['pointerdown', 'keydown', 'wheel', 'input']) {
+  document.addEventListener(type, noteActivity, { capture: true, passive: true });
+}
+
+/** Logs out when no open panel has seen activity for IDLE_LOGOUT_MS. */
+async function checkIdle() {
+  if (!role) return false;
+  const data = await chrome.storage.session.get(ACTIVITY_KEY);
+  // Session opened before activity was tracked: start counting now.
+  if (!Number.isFinite(data[ACTIVITY_KEY])) {
+    await chrome.storage.session.set({ [ACTIVITY_KEY]: Date.now() });
+    return false;
+  }
+  if (!isIdleExpired(data[ACTIVITY_KEY])) return false;
+  idleLoggedOut = true;
+  await chrome.storage.session.remove([SESSION_KEY, ACTIVITY_KEY]);
+  return true;
+}
+
+setInterval(checkIdle, IDLE_CHECK_MS);
+// A panel left open in the background: check as soon as it is shown again.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') checkIdle();
+});
 
 /* ---------- admin tab ---------- */
 
@@ -164,6 +216,8 @@ async function init() {
   config = await loadConfig();
   const data = await chrome.storage.session.get(SESSION_KEY);
   role = data[SESSION_KEY]?.role ?? null;
+  // Panel reopened after a long pause: log out before showing anything.
+  if (await checkIdle()) role = null;
   applyRole();
 }
 

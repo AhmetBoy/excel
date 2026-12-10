@@ -159,3 +159,15 @@ describe('reorderColumns', () => {
     expect(result).toHaveLength(COLUMNS.length);
   });
 });
+
+describe('columnValues (header click copy)', () => {
+  it('copies a column top to bottom, leaving out empty and "-" cells', async () => {
+    const { columnValues, isCopyableColumn } = await import('../shared/resultsView.js');
+    const rows = [{ lpn: 'LPN111' }, { lpn: '' }, { lpn: '-' }, { lpn: null }, { lpn: ' LPN222 ' }];
+    expect(columnValues(rows, 'lpn')).toEqual(['LPN111', 'LPN222']);
+    // HRV "-" (not High Value) is left out too.
+    expect(columnValues([{ asin: 'B1', highValue: true }, { asin: 'B2', highValue: false }], 'hrv')).toEqual(['HRV']);
+    expect(isCopyableColumn('image')).toBe(false);
+    expect(columnValues(rows, 'image')).toEqual([]);
+  });
+});

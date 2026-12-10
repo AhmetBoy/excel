@@ -91,7 +91,7 @@
 
     <section id="empty-tote" aria-live="polite" hidden></section>
 
-    <div id="loading" hidden>Aranıyor...</div>
+    <div id="loading" hidden><span>Aranıyor...</span><button id="cancel-search-button" type="button" title="Aramayı durdur">İptal</button></div>
 
     <div id="container-filter" hidden></div>
 
@@ -189,16 +189,43 @@
     </div>
 
     <div id="barcode-pane-list" class="subtab-pane">
-    <form id="barcode-form">
-      <textarea
-        id="barcode-input"
-        rows="5"
-        spellcheck="false"
-        placeholder="Her satıra bir tote / csX numarası — yapıştırınca barkod otomatik oluşur"
-      ></textarea>
-      <button id="barcode-button" type="submit">Barkod Oluştur</button>
-    </form>
-    <div id="barcode-output" class="barcode-grid"></div>
+    <div id="barcode-layout-bar">
+      <span class="barcode-layout-label">Düzen:</span>
+      <div class="barcode-layout-options" role="radiogroup" aria-label="Barkod düzeni">
+        <label><input type="radio" name="barcode-columns" value="1" checked /> Tek sıra</label>
+        <label><input type="radio" name="barcode-columns" value="2" /> Yan yana 2</label>
+        <label><input type="radio" name="barcode-columns" value="3" /> Yan yana 3</label>
+      </div>
+      <label class="checkbox-label" title="Sol tarafa sık kullanılan barkodları sabit yazın, sağ taraf her seferki barkodlar için">
+        <input id="barcode-split-input" type="checkbox" />
+        İkiye böl
+      </label>
+    </div>
+    <div id="barcode-sides">
+      <div id="barcode-side-fixed" class="barcode-side" hidden>
+        <div class="barcode-side-title">Sabit barkodlar</div>
+        <textarea
+          id="barcode-fixed-input"
+          rows="5"
+          spellcheck="false"
+          placeholder="Sık kullanılan barkodlar — her satıra bir tane, saklanır"
+        ></textarea>
+        <div id="barcode-fixed-output" class="barcode-grid"></div>
+      </div>
+      <div id="barcode-side-main" class="barcode-side">
+        <div class="barcode-side-title" hidden>Barkodlar</div>
+        <form id="barcode-form">
+          <textarea
+            id="barcode-input"
+            rows="5"
+            spellcheck="false"
+            placeholder="Her satıra bir tote / csX numarası — yapıştırınca barkod otomatik oluşur"
+          ></textarea>
+          <button id="barcode-button" type="submit">Barkod Oluştur</button>
+        </form>
+        <div id="barcode-output" class="barcode-grid"></div>
+      </div>
+    </div>
     </div>
 
     <div id="barcode-pane-location" class="subtab-pane" hidden>

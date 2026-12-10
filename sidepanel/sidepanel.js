@@ -1,6 +1,8 @@
 import {
   COLUMNS,
   columnsForKind,
+  columnValues,
+  isCopyableColumn,
   dedupeDropZoneDisplay,
   describeSourceStatus,
   filterRows,
@@ -32,6 +34,7 @@ const toteInput = document.getElementById('tote-input');
 const searchButton = document.getElementById('search-button');
 const retryButton = document.getElementById('retry-button');
 const loadingEl = document.getElementById('loading');
+const cancelSearchButton = document.getElementById('cancel-search-button');
 const sourceStatusEl = document.getElementById('source-status');
 const toteVerdictEl = document.getElementById('tote-verdict');
 const filterBarEl = document.getElementById('filter-bar');
@@ -304,7 +307,14 @@ function buildTableHead() {
     th.textContent = column.label;
     th.draggable = true;
     th.dataset.columnKey = column.key;
-    th.title = 'Sütunu yeniden sıralamak için sürükleyin';
+    const copyable = isCopyableColumn(column.key);
+    th.title = copyable
+      ? 'Tıklayın: sütundaki değerleri kopyala · Sürükleyin: sütunu yeniden sırala'
+      : 'Sütunu yeniden sıralamak için sürükleyin';
+    if (copyable) {
+      th.classList.add('copyable');
+      th.addEventListener('click', () => copyColumn(column));
+    }
 
     th.addEventListener('dragstart', (event) => {
       draggedColumnKey = column.key;
@@ -329,6 +339,23 @@ function buildTableHead() {
     tr.appendChild(th);
   }
   resultsHeadEl.replaceChildren(tr);
+}
+
+/** Header click: the column's values of the rows on screen, one per line. */
+async function copyColumn(column) {
+  const textOf = column.key === 'amazonPrice' ? (row) => describeAmazonPrice(row.amazonPrice).text : null;
+  const values = columnValues(shownRows(), column.key, textOf);
+  if (values.length === 0) {
+    showToast(`${column.label}: kopyalanacak değer yok`);
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(values.join('\n'));
+  } catch {
+    showToast('Kopyalanamadı');
+    return;
+  }
+  showToast(`${column.label}: ${values.length} değer kopyalandı`, { variant: 'info' });
 }
 
 const ERROR_STATUSES = new Set([
@@ -677,8 +704,13 @@ function renderLpnGuidance(response) {
   toteVerdictEl.hidden = false;
 }
 
+/** The rows the table shows now (container type and filter box applied). */
+function shownRows() {
+  return filterRows(filterByContainerType(lastRows, containerTypes), filterInput.value);
+}
+
 function applyFilterAndRender() {
-  const filtered = filterRows(filterByContainerType(lastRows, containerTypes), filterInput.value);
+  const filtered = shownRows();
   const highlightContext = {
     moveNeeded: isMoveNeeded(lastRows),
     columnClass: dropZoneColumnClass(lastRows),
@@ -757,8 +789,16 @@ async function runLookup(toteNumber, kind = 'container') {
   containerFilterEl.hidden = true;
   containerTypes.clear();
 
+  const lookupId = `${Date.now()}-${seq}`;
+  activeLookupId = lookupId;
   try {
-    const response = await chrome.runtime.sendMessage({ type: 'LOOKUP_TOTE', toteNumber, kind, sources: selectedSources() });
+    const response = await chrome.runtime.sendMessage({
+      type: 'LOOKUP_TOTE',
+      toteNumber,
+      kind,
+      sources: selectedSources(),
+      lookupId,
+    });
     if (seq !== lookupSeq) return;
     if (!response) {
       throw new Error('Arka plan betiğinden yanıt alınamadı.');
@@ -815,6 +855,7 @@ async function runLookup(toteNumber, kind = 'container') {
     renderErrorBadge(error?.message ?? error);
     retryButton.hidden = false;
   } finally {
+    if (activeLookupId === lookupId) activeLookupId = null;
     if (seq === lookupSeq) {
       setLoading(false);
       // Disabling the input during loading drops its focus; restore it here.
@@ -822,6 +863,33 @@ async function runLookup(toteNumber, kind = 'container') {
     }
   }
 }
+
+// The tote lookup running in the background, so "İptal" can stop it there.
+let activeLookupId = null;
+
+/**
+ * "İptal": drops the answer of the search in progress (a newer lookup
+ * number) and tells the background to stop asking for the rest.
+ */
+function cancelSearch() {
+  if (loadingEl.hidden) return;
+  lookupSeq++;
+  if (activeLookupId) chrome.runtime.sendMessage({ type: 'LOOKUP_CANCEL', lookupId: activeLookupId }).catch(() => {});
+  activeLookupId = null;
+  setLoading(false);
+  retryButton.hidden = false;
+  const badge = document.createElement('span');
+  badge.className = 'status-badge warn';
+  badge.textContent = 'Arama iptal edildi.';
+  sourceStatusEl.replaceChildren(badge);
+  prepareForNextScan();
+}
+
+cancelSearchButton.addEventListener('click', cancelSearch);
+// Esc in the search box stops a search too.
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !loadingEl.hidden && !lookupPanelEl.hidden) cancelSearch();
+});
 
 function hideToteResults() {
   renderToteVerdict([]);
@@ -930,7 +998,9 @@ const lookupPanelEl = document.getElementById('tab-lookup');
 window.addEventListener('focus', () => {
   if (lookupPanelEl.hidden) return;
   if (document.activeElement !== filterInput && !toteInput.disabled) {
-    toteInput.focus();
+    // preventScroll: keep the page where the user scrolled it to; the
+    // cursor still goes to the input so the next scan lands there.
+    toteInput.focus({ preventScroll: true });
   }
 });
 
