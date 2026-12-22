@@ -16,6 +16,10 @@ import { analyzeEmptyTote, EMPTY_TOTE_HISTORY_DAYS } from '../shared/emptyTote.j
 import { startRozetWatch } from './rozetScanner.js';
 import { extractStows, RECENT_STOW_COUNT, USER_STOW_HISTORY_DAYS } from '../shared/stowActivity.js';
 import { fetchHistoryByDay } from '../shared/historyByDay.js';
+import { createPendingHistoryReader } from '../shared/pendingHistory.js';
+import { createRiverTicketReader } from '../shared/riverTickets.js';
+import { fetchRiverIssues } from './services/riverService.js';
+import { productRequests } from '../shared/locationBarcodes.js';
 import { shiftOf } from '../shared/shifts.js';
 import { isFeatureAllowed } from '../shared/access.js';
 import { openToteInReceive } from './services/receiveService.js';
@@ -662,31 +666,60 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   return true;
 });
 
-// Barkod › Lokasyon: product image / HRV per ASIN, kept while the service
+// Lokasyon tab: product image / HRV / SKT per ASIN or FCSku, kept while the service
 // worker lives so the same product in many bins is asked once.
 const binProductCache = new Map();
 const BIN_PRODUCT_CACHE_MAX = 3000;
 
-/** The Inventory rows of one bin, plus image / HRV of each of its ASINs. */
-async function binInventory(bin) {
+/**
+ * The Inventory rows of one bin, plus image / HRV (and SKT when pending) of
+ * the products the panel's filters keep.
+ */
+async function binInventory(bin, filters) {
   const inventory = await resolveInventory(bin);
-  const asins = [...new Set(inventory.records.map((r) => r.asin).filter(Boolean))];
+  const requests = productRequests(inventory.records, filters ?? {});
   if (binProductCache.size > BIN_PRODUCT_CACHE_MAX) binProductCache.clear();
-  const product = await resolveProducts(asins, binProductCache);
-  const products = product.matches.map(({ asin, imageUrl, highValue, title }) => ({ asin, imageUrl, highValue, title }));
+  const product = await resolveProducts(requests.map((request) => request.id), binProductCache);
+  const products = requests.map(({ id, asin, fcSku }, i) => {
+    const { imageUrl, highValue, title, expirationDate, status } = product.matches[i];
+    // A failed answer isn't kept, so "Yenile" asks again.
+    if (status !== 'ok' && status !== 'not_found') binProductCache.delete(id);
+    return { asin, fcSku, imageUrl, highValue, title, expirationDate, status };
+  });
   return { ...inventory, products };
 }
 
-// Barkod › Lokasyon: the Inventory rows of one bin, for its product barcodes.
+// Lokasyon tab: the Inventory rows of one bin, for its product barcodes.
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type !== 'BIN_INVENTORY') return undefined;
 
   isFeatureAllowed('barcode')
     .then((allowed) =>
-      allowed ? binInventory(message.bin) : { status: 'error', records: [], message: 'Bu özellik giriş yapılan profilde kapalı.' }
+      allowed ? binInventory(message.bin, message.filters) : { status: 'error', records: [], message: 'Bu özellik giriş yapılan profilde kapalı.' }
     )
     .then(sendResponse)
     .catch((error) => sendResponse({ status: 'error', records: [], message: String(error?.message ?? error) }));
+
+  return true;
+});
+
+// Lokasyon tab, PENDING_RESEARCH products: who moved the units to
+// pending (Inventory History) and the product's River tickets.
+const readPendingHistory = createPendingHistoryReader({ fetchPagedSection });
+const readRiverTickets = createRiverTicketReader({ fetchIssues: fetchRiverIssues });
+const PENDING_INFO_READERS = new Map([
+  ['PENDING_HISTORY', (message) => readPendingHistory(message)],
+  ['RIVER_TICKETS', (message) => readRiverTickets(message.asin)],
+]);
+
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  const read = PENDING_INFO_READERS.get(message?.type);
+  if (!read) return undefined;
+
+  isFeatureAllowed('barcode')
+    .then((allowed) => (allowed ? read(message) : { status: 'error', message: 'Bu özellik giriş yapılan profilde kapalı.' }))
+    .then(sendResponse)
+    .catch((error) => sendResponse({ status: 'error', message: String(error?.message ?? error) }));
 
   return true;
 });

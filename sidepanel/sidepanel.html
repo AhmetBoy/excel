@@ -35,6 +35,7 @@
     <button class="tab active" type="button" role="tab" data-tab="lookup">Tote Lookup</button>
     <button class="tab" type="button" role="tab" data-tab="report">Rapor</button>
     <button class="tab" type="button" role="tab" data-tab="barcode">Barkod</button>
+    <button class="tab" type="button" role="tab" data-tab="location">Lokasyon</button>
     <button class="tab" type="button" role="tab" data-tab="stowmap">StowMap</button>
     <button class="tab" type="button" role="tab" data-tab="rozet">Rozet <span id="rozet-tab-count" class="tab-count" hidden></span></button>
     <button class="tab" type="button" role="tab" data-tab="userAnalysis">Analiz</button>
@@ -183,12 +184,6 @@
   </section>
 
   <section id="tab-barcode" class="tab-panel" hidden>
-    <div class="subtabs" role="tablist">
-      <button class="subtab active" type="button" data-subtab="list">Liste</button>
-      <button class="subtab" type="button" data-subtab="location">Lokasyon</button>
-    </div>
-
-    <div id="barcode-pane-list" class="subtab-pane">
     <div id="barcode-layout-bar">
       <span class="barcode-layout-label">Düzen:</span>
       <div class="barcode-layout-options" role="radiogroup" aria-label="Barkod düzeni">
@@ -226,40 +221,43 @@
         <div id="barcode-output" class="barcode-grid"></div>
       </div>
     </div>
-    </div>
+  </section>
 
-    <div id="barcode-pane-location" class="subtab-pane" hidden>
-      <form id="locbar-form">
-        <input
-          id="locbar-input"
-          type="text"
-          spellcheck="false"
-          autocomplete="off"
-          placeholder="P-1-A219 · P-1-A219D · P-1-A219 220-225 · P-1-A219..221"
-        />
-        <button type="submit">Göster</button>
-      </form>
-      <div class="locbar-options">
-        <label class="checkbox-label" title="StowMap 'Can Hold High Value Asins' = true olan binler">
-          <input id="locbar-hrv" type="checkbox" /> Sadece HRV alabilen binler
-        </label>
-        <label class="checkbox-label" title="Göster'e basınca her binin ürünlerini (barkod, görsel) kendiliğinden getirir. Bin başına bir Inventory isteği + her yeni ürün için bir FC Research isteği.">
-          <input id="locbar-auto-products" type="checkbox" /> Ürün bilgilerini otomatik getir
-        </label>
-        <label class="checkbox-label" title="Consumer'ı PENDING_RESEARCH olan ürünler. StowMap'te bu bilgi yok, bu yüzden her binin ürünleri Inventory'den getirilir.">
-          <input id="locbar-pending" type="checkbox" /> Sadece PENDING_RESEARCH ürünler
-        </label>
-        <label class="checkbox-label" title="LPN'i olan ürünler. StowMap'te bu bilgi yok, bu yüzden her binin ürünleri Inventory'den getirilir. PENDING_RESEARCH ile birlikte seçilirse ikisine de uyanlar gelir.">
-          <input id="locbar-lpn" type="checkbox" /> Sadece LPN'li ürünler
-        </label>
-        <label class="checkbox-label" title="FC Research'te High Value olarak işaretli ürünler (binin HRV alabilmesinden farklı). Her binin ürünleri Inventory + FC Research'ten getirilir. Diğer ürün filtreleriyle birlikte seçilirse hepsine uyanlar gelir.">
-          <input id="locbar-hrv-products" type="checkbox" /> Sadece HRV ürünler
-        </label>
-      </div>
-      <div class="hint">StowMap sekmesine yüklenen BinStatus CSV'sine göre dolu binler gösterilir. Ürün barkodları (LPN → X → B) bine tıklayınca Inventory'den gelir.</div>
-      <div id="locbar-status"></div>
-      <div id="locbar-output"></div>
+  <section id="tab-location" class="tab-panel" hidden>
+    <form id="locbar-form">
+      <input
+        id="locbar-input"
+        type="text"
+        spellcheck="false"
+        autocomplete="off"
+        placeholder="P-1-A219 · P-1-A219D · P-1-A219 220-225 · P-1-A219..221"
+      />
+      <button type="submit">Göster</button>
+    </form>
+    <div class="locbar-options">
+      <label class="checkbox-label" title="StowMap 'Can Hold High Value Asins' = true olan binler">
+        <input id="locbar-hrv" type="checkbox" /> Sadece HRV alabilen binler
+      </label>
+      <label class="checkbox-label" title="Göster'e basınca her binin ürünlerini (kod, görsel) kendiliğinden getirir. Bin başına bir Inventory isteği + her yeni ürün için bir FC Research isteği.">
+        <input id="locbar-auto-products" type="checkbox" /> Ürün bilgilerini otomatik getir
+      </label>
+      <label class="checkbox-label" title="Consumer'ı PENDING_RESEARCH olan ürünler. StowMap'te bu bilgi yok, bu yüzden her bin Inventory'de aranır; diğer ürünlerin görsel / HRV bilgisi istenmez.">
+        <input id="locbar-pending" type="checkbox" /> Sadece PENDING_RESEARCH ürünler
+      </label>
+      <label class="checkbox-label" title="LPN'i olan ürünler. StowMap'te bu bilgi yok, bu yüzden her binin ürünleri Inventory'den getirilir. PENDING_RESEARCH ile birlikte seçilirse ikisine de uyanlar gelir.">
+        <input id="locbar-lpn" type="checkbox" /> Sadece LPN'li ürünler
+      </label>
+      <label class="checkbox-label" title="FC Research'te High Value olarak işaretli ürünler (binin HRV alabilmesinden farklı). Her binin ürünleri Inventory + FC Research'ten getirilir. Diğer ürün filtreleriyle birlikte seçilirse hepsine uyanlar gelir.">
+        <input id="locbar-hrv-products" type="checkbox" /> Sadece HRV ürünler
+      </label>
+      <label id="locbar-barcodes-label" class="checkbox-label" title="Bin ve ürün kodlarını okutulabilir barkod olarak gösterir (yalnız admin)." hidden>
+        <input id="locbar-barcodes" type="checkbox" /> Barkodları göster
+      </label>
     </div>
+    <div id="locbar-river-statuses" class="locbar-options" title="PENDING_RESEARCH ürünlerin River ticketlarından hangi durumdakiler listelensin"></div>
+    <div class="hint">StowMap sekmesine yüklenen BinStatus CSV'sine göre dolu binler gösterilir. Ürünler (LPN → X → B) &quot;Ürünler&quot; düğmesiyle Inventory'den gelir; PENDING_RESEARCH ürünlerde SKT, pending'e kimin çektiği ve River ticketları da yazılır; Pending özetinden kişi ve tool seçerek liste daraltılabilir.</div>
+    <div id="locbar-status"></div>
+    <div id="locbar-output"></div>
   </section>
 
   <section id="tab-stowmap" class="tab-panel" hidden>

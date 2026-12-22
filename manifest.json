@@ -12,6 +12,7 @@
     "https://aft-poirot-website.eu.aftx.amazonoperations.app/*",
     "https://receive.eu.aftx.amazonoperations.app/*",
     "https://prepmanager.eu.aftx.amazonoperations.app/*",
+    "https://river.eu.aftx.amazonoperations.app/*",
     "https://www.amazon.com.tr/*"
   ],
   "background": {

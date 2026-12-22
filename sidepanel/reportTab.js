@@ -23,6 +23,7 @@ const tabPanels = {
   lookup: document.getElementById('tab-lookup'),
   report: document.getElementById('tab-report'),
   barcode: document.getElementById('tab-barcode'),
+  location: document.getElementById('tab-location'),
   stowmap: document.getElementById('tab-stowmap'),
   rozet: document.getElementById('tab-rozet'),
   userAnalysis: document.getElementById('tab-userAnalysis'),

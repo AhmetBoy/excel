@@ -78,7 +78,7 @@ function sizeSplit() {
 window.addEventListener('resize', sizeSplit);
 // The tab or sub-tab was just shown (its size was 0 while hidden).
 document.addEventListener('click', (event) => {
-  if (event.target.closest?.('.tab, .subtab')) requestAnimationFrame(sizeSplit);
+  if (event.target.closest?.('.tab')) requestAnimationFrame(sizeSplit);
 });
 // The page above the sides grew or shrank (e.g. textarea resized).
 new ResizeObserver(() => sizeSplit()).observe(document.getElementById('barcode-layout-bar'));

@@ -1,5 +1,5 @@
 // One product of a bin / tote: image, scannable barcode and a text line.
-// Shared by Barkod › Lokasyon and the associate lookup.
+// Shared by Lokasyon tab and the associate lookup.
 import { createBarcodeElement } from './barcodeDom.js';
 
 const KIND_LABELS = { lpn: 'LPN', fnsku: 'X', asin: 'B' };
@@ -15,9 +15,10 @@ function el(tag, className, text) {
  * @param {{ code: string, kind: string, quantity: number, asin: string|null, title: string|null }} item -
  *   from shared/locationBarcodes.js productBarcodes()
  * @param {{ imageUrl?: string|null, highValue?: boolean|null }} [product]
- * @param {{ badges?: string[] }} [options] - orange labels before the text
+ * @param {{ badges?: string[], codeElement?: (code: string) => HTMLElement }} [options] -
+ *   badges: orange labels before the text; codeElement: how the code is drawn
  */
-export function productBarcodeRow(item, product, { badges = [] } = {}) {
+export function productBarcodeRow(item, product, { badges = [], codeElement = createBarcodeElement } = {}) {
   const row = el('div', 'locbar-product');
   const media = el('div', 'locbar-product-image');
   if (product?.imageUrl) {
@@ -35,7 +36,7 @@ export function productBarcodeRow(item, product, { badges = [] } = {}) {
   if (product?.highValue === true) meta.append(el('span', 'badge-hrv', 'HRV'), ' ');
   for (const badge of badges) meta.append(el('span', 'badge-pending', badge), ' ');
   meta.append(`${KIND_LABELS[item.kind]} · ${item.quantity} adet${item.title ? ` · ${item.title}` : ''}`);
-  body.append(createBarcodeElement(item.code), meta);
+  body.append(codeElement(item.code), meta);
   row.append(media, body);
   return row;
 }

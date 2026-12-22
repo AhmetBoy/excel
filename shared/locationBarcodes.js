@@ -123,6 +123,33 @@ export function filterProductRecords(records, { pending = false, lpn = false, hr
   return rows;
 }
 
+/**
+ * What to ask FC Research "product" for the rows of one bin, once per
+ * product. Rows a filter drops anyway aren't asked. A PENDING_RESEARCH row
+ * is asked by FCSku: the same answer then also holds the lot's SKT.
+ *
+ * @param {{ pending?: boolean, lpn?: boolean }} [filters]
+ * @returns {{ id: string, asin: string|null, fcSku: string|null }[]}
+ */
+export function productRequests(records, { pending = false, lpn = false } = {}) {
+  const text = (value) => (value ?? '').trim().toUpperCase() || null;
+  const rows = filterProductRecords(records, { pending, lpn });
+  const requests = new Map();
+  const askedAsins = new Set();
+  for (const record of pendingResearchRecords(rows)) {
+    const fcSku = text(record.fcSku);
+    if (!fcSku) continue;
+    const asin = text(record.asin);
+    requests.set(fcSku, { id: fcSku, asin, fcSku });
+    askedAsins.add(asin);
+  }
+  for (const record of rows) {
+    const asin = text(record.asin);
+    if (asin && !askedAsins.has(asin)) requests.set(asin, { id: asin, asin, fcSku: null });
+  }
+  return [...requests.values()];
+}
+
 /** e.g. "PENDING_RESEARCH", "HRV" or "PENDING_RESEARCH + LPN'li + HRV"; '' when none is on. */
 export function describeProductFilter({ pending = false, lpn = false, hrv = false } = {}) {
   return [pending && 'PENDING_RESEARCH', lpn && "LPN'li", hrv && 'HRV'].filter(Boolean).join(' + ');

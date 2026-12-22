@@ -9,6 +9,7 @@ import {
   formatSampleDate,
   samplesToCsv,
 } from '../shared/batchSamples.js';
+import { downloadCsv } from './downloadCsv.js';
 
 const form = document.getElementById('batch-form');
 const brandInput = document.getElementById('batch-brand');
@@ -139,13 +140,7 @@ brandInput.addEventListener('focus', () => brandInput.select());
 filterInput.addEventListener('input', render);
 
 exportButton.addEventListener('click', () => {
-  const blob = new Blob([samplesToCsv(samples)], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `batch-ornekleri_${new Date().toISOString().slice(0, 10)}.csv`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadCsv(`batch-ornekleri_${new Date().toISOString().slice(0, 10)}.csv`, samplesToCsv(samples));
   setStatus(`${samples.length} örnek CSV olarak indirildi.`, 'ok');
 });
 

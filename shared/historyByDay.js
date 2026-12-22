@@ -16,10 +16,18 @@ function formatMmDdYyyy(date) {
   return `${pad(date.getMonth() + 1)}/${pad(date.getDate())}/${date.getFullYear()}`;
 }
 
+/** Date fields for the calendar days `start`..`end`, both included. */
+export function dateRangeFields(start, end) {
+  return {
+    startSearchDateString: formatMmDdYyyy(start),
+    endSearchDateString: formatMmDdYyyy(end),
+    dateStringFormat: 'MM/dd/yyyy',
+  };
+}
+
 /** Date fields for one calendar day (start = end). */
 export function singleDayDateFields(day) {
-  const value = formatMmDdYyyy(day);
-  return { startSearchDateString: value, endSearchDateString: value, dateStringFormat: 'MM/dd/yyyy' };
+  return dateRangeFields(day, day);
 }
 
 /** `days` calendar days ending today, newest first. */

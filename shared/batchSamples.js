@@ -2,6 +2,7 @@
 // SKT, collected by hand so the per-brand batch code rules can be worked out
 // later (the brands don't publish them). Stored in chrome.storage.local and
 // exported as CSV.
+import { csvCell } from './csv.js';
 
 export const SAMPLES_KEY = 'batchSamples';
 
@@ -123,11 +124,6 @@ export function brandCounts(samples) {
   return [...counts]
     .map(([brand, count]) => ({ brand, count, target: TARGET_SAMPLES[brand] ?? DEFAULT_TARGET }))
     .sort((a, b) => b.count - a.count || a.brand.localeCompare(b.brand, 'tr'));
-}
-
-function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",;\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 const CSV_COLUMNS = [

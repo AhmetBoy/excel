@@ -694,7 +694,7 @@ th.dragging {
   align-self: flex-start;
 }
 
-/* Barkod › Liste: layout (1 / 2 / 3 side by side) and "İkiye böl". */
+/* Barkod: layout (1 / 2 / 3 side by side) and "İkiye böl". */
 #barcode-layout-bar {
   display: flex;
   flex-wrap: wrap;
@@ -1492,6 +1492,10 @@ body.locked #login-screen {
   color: #555;
 }
 
+.admin-form label[hidden] {
+  display: none;
+}
+
 .admin-form input,
 .admin-form select {
   padding: 5px 6px;
@@ -2142,30 +2146,7 @@ body.locked #login-screen {
   text-align: left;
 }
 
-/* ---------- Barkod › Liste / Lokasyon ---------- */
-.subtabs {
-  display: flex;
-  gap: 4px;
-  margin-bottom: 10px;
-}
-
-.subtab {
-  font-size: 12px;
-  padding: 3px 10px;
-  border-radius: 12px;
-}
-
-.subtab.active {
-  background: #1f6fd1;
-  border-color: #1f6fd1;
-  color: #fff;
-  font-weight: 600;
-}
-
-.subtab-pane[hidden] {
-  display: none;
-}
-
+/* ---------- Lokasyon ---------- */
 #locbar-form {
   display: flex;
   gap: 6px;
@@ -2177,7 +2158,7 @@ body.locked #login-screen {
   font-family: ui-monospace, monospace;
 }
 
-#barcode-pane-location .hint {
+#tab-location .hint {
   font-size: 11px;
   color: #666;
   margin-bottom: 8px;
@@ -2325,12 +2306,12 @@ body.locked #login-screen {
 
 /* Yazdır: only the location barcodes. */
 @media print {
-  body.printing-locbar > *:not(#tab-barcode),
-  body.printing-locbar #barcode-pane-list,
-  body.printing-locbar .subtabs,
+  body.printing-locbar > *:not(#tab-location),
   body.printing-locbar #locbar-form,
-  body.printing-locbar #barcode-pane-location .hint,
+  body.printing-locbar #tab-location .hint,
   body.printing-locbar .locbar-toolbar,
+  body.printing-locbar .locbar-export-note,
+  body.printing-locbar .pending-report,
   body.printing-locbar .locbar-products-button {
     display: none !important;
   }
@@ -2713,4 +2694,140 @@ body:not(.locked) {
   #app-footer {
     display: none;
   }
+}
+
+/* ---------- Lokasyon: PENDING_RESEARCH history and River ---------- */
+
+.locbar-options .checkbox-label[hidden] {
+  display: none;
+}
+
+.locbar-code-text {
+  font-family: ui-monospace, monospace;
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.locbar-product .locbar-code-text {
+  padding-left: 20px;
+  font-size: 13px;
+}
+
+.pending-info {
+  margin: 4px 0 0 20px;
+  padding-top: 4px;
+  border-top: 1px dashed #dde1e6;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.pending-section + .pending-section {
+  margin-top: 4px;
+}
+
+.pending-title {
+  font-weight: 700;
+}
+
+.pending-none {
+  color: #666;
+}
+
+.pending-error {
+  color: #a12a1e;
+}
+
+.river-ticket summary {
+  cursor: pointer;
+}
+
+.river-status {
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.river-status.is-open {
+  background: #fdecea;
+  color: #a12a1e;
+}
+
+.river-status.is-closed {
+  background: #e6f4ea;
+  color: #1e6b34;
+}
+
+.river-message {
+  margin-top: 2px;
+  white-space: pre-wrap;
+}
+
+.river-id {
+  color: #666;
+  font-family: ui-monospace, monospace;
+  font-size: 10px;
+}
+
+.locbar-bin.pending-filtered-out,
+.locbar-product.pending-filtered-out,
+.pending-report[hidden],
+.pending-report .small-button[hidden] {
+  display: none;
+}
+
+.pending-report {
+  background: #fff8ec;
+  border: 1px solid #ecd9b4;
+  border-radius: 6px;
+  padding: 6px 8px;
+  margin-bottom: 10px;
+  font-size: 12px;
+}
+
+.pending-report-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+}
+
+.pending-report .pending-title {
+  margin-top: 6px;
+}
+
+.pending-report-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 180px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.locbar-export-note {
+  font-size: 11px;
+  color: #666;
+  margin: -4px 0 8px;
+}
+
+.locbar-export-note:empty {
+  display: none;
+}
+
+.skt-expired,
+.skt-failed,
+.skt-unreadable {
+  color: #a12a1e;
+  font-weight: 600;
+}
+
+.skt-near {
+  color: #8a4b00;
+  font-weight: 600;
+}
+
+.skt-missing {
+  color: #666;
 }

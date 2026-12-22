@@ -61,6 +61,8 @@ function applyRole() {
   for (const feature of ['report', 'barcode', 'stowmap', 'rozet', 'userAnalysis', 'batch']) {
     tabButton(feature).hidden = !allowed.has(feature);
   }
+  // Lokasyon was part of Barkod and keeps its right.
+  tabButton('location').hidden = !allowed.has('barcode');
   tabButton('admin').hidden = role !== 'admin';
 
   // Leave a tab the profile can no longer see.

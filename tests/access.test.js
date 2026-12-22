@@ -26,9 +26,10 @@ describe('access profiles', () => {
   it('limits temel to its chosen features; tam gets all but admin-only; admin gets all', async () => {
     const config = { ...(await createDefaultConfig()), temelFeatures: ['barcode', 'stowmap', 'unknown', 'sellableFix'] };
     expect(featuresForRole(config, 'temel')).toEqual(['barcode', 'stowmap']);
-    expect(featuresForRole(config, 'tam')).toEqual(ALL_FEATURES.filter((f) => f !== 'sellableFix'));
+    expect(featuresForRole(config, 'tam')).toEqual(ALL_FEATURES.filter((f) => !['sellableFix', 'locationBarcodes'].includes(f)));
     expect(featuresForRole(config, 'tam')).not.toContain('sellableFix');
     expect(featuresForRole(config, 'admin')).toContain('sellableFix');
+    expect(featuresForRole(config, 'admin')).toContain('locationBarcodes');
     expect(featuresForRole(config, 'admin')).toEqual(ALL_FEATURES);
     expect(featuresForRole(config, null)).toEqual([]);
   });

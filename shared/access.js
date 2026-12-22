@@ -24,15 +24,16 @@ export const ROLE_LABELS = { temel: 'Temel', tam: 'Tam', admin: 'Admin' };
 export const FEATURES = [
   { id: 'userLookup', label: 'Kullanıcı araması (login ile tote/csX)' },
   { id: 'report', label: 'Rapor' },
-  { id: 'barcode', label: 'Barkod' },
+  { id: 'barcode', label: 'Barkod ve Lokasyon' },
   { id: 'stowmap', label: 'StowMap' },
   { id: 'rozet', label: 'Rozet (hatalı stow takibi)' },
   { id: 'userAnalysis', label: 'Kullanıcı Analizi (son işlemler)' },
   { id: 'batch', label: 'Batch kod örnekleri' },
   { id: 'sellableFix', label: "Sellable'a çek (QT'de PENDING_RESEARCH / EXPIRED düzeltme)", adminOnly: true },
+  { id: 'locationBarcodes', label: 'Lokasyon: barkodları göster', adminOnly: true },
 ];
 export const ALL_FEATURES = FEATURES.map((f) => f.id);
-// Features only the admin profile gets (they write to QT); never given to
+// Features only the admin profile gets (e.g. writing to QT); never given to
 // tam, and not offered in the temel feature list.
 export const ADMIN_ONLY_FEATURES = FEATURES.filter((f) => f.adminOnly).map((f) => f.id);
 // Features the admin may hand to the temel profile in Yönetim.
