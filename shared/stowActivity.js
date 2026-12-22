@@ -26,7 +26,7 @@ function upper(value) {
  * stows (PROBLEM_SOLVE on both sides) still count: the associate was
  * stowing at that moment.
  */
-function isStow(record, who) {
+export function isStow(record, who) {
   if (upper(record.op) !== 'M') return false;
   if (!isStowTool(record)) return false;
   if (!record.newBin || CONTAINER_PREFIX.test(record.newBin)) return false;

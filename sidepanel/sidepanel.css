@@ -2831,3 +2831,86 @@ body:not(.locked) {
 .skt-missing {
   color: #666;
 }
+
+/* Analiz › Vardiya ürünleri */
+.ua-items {
+  border-top: 2px solid #e6e8eb;
+  margin-top: 10px;
+  padding-top: 8px;
+}
+
+.ua-items[hidden] {
+  display: none;
+}
+
+.ua-items-title {
+  font-size: 13px;
+  margin: 0 0 6px;
+}
+
+.ua-items-table th,
+.ua-items-table td,
+.ua-items-summary th,
+.ua-items-summary td {
+  text-align: left;
+}
+
+.ua-items-summary th:nth-child(n + 3),
+.ua-items-table th:nth-child(7) {
+  text-align: right;
+}
+
+/* The product list scrolls under its own header. */
+.ua-items-scroll {
+  max-height: 460px;
+  overflow-y: auto;
+}
+
+.ua-items-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.ua-items-table td.ua-items-qty,
+.ua-items-summary td.ua-items-num {
+  text-align: right;
+}
+
+.ua-items-code {
+  font-family: Consolas, monospace;
+  font-size: 11px;
+}
+
+.ua-items-lpn {
+  font-weight: 700;
+  color: #174f98;
+}
+
+.ua-items-table tr.ua-items-failed td {
+  background: #fdeceb;
+}
+
+.ua-items-summary tbody tr {
+  cursor: pointer;
+}
+
+.ua-items-summary tbody tr:hover,
+.ua-items-summary tbody tr.ua-items-chosen {
+  background: #edf3fb;
+}
+
+#ua-items-button[aria-expanded='true'] {
+  background: #1f6fd1;
+  color: #fff;
+}
+
+/* Rapor › Kalite sütunları */
+.quality-col {
+  border-left: 1px solid #e6e8eb;
+}
+
+td.quality-hit {
+  color: #b42318;
+  font-weight: 600;
+}

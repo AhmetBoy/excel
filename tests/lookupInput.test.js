@@ -67,9 +67,33 @@ describe('classifyLookupInput', () => {
   });
 
   it('falls back to a container for any other id with a digit', () => {
-    for (const value of ['123456789012', 'TOT0001']) {
+    for (const value of ['1234567', 'TOT0001']) {
       expect(classifyLookupInput(value)).toMatchObject({ kind: 'container', query: value });
     }
+  });
+
+  it('undoes the Turkish keyboard: * is -, ı / İ are i / I', () => {
+    expect(classifyLookupInput('P*1*D211Y400')).toMatchObject({ kind: 'location', query: 'P-1-D211Y400' });
+    expect(classifyLookupInput('p*1*d211y400')).toMatchObject({ kind: 'location', query: 'P-1-D211Y400' });
+  });
+
+  it('reads the tsCRET / SCCRET totes in any case', () => {
+    for (const [typed, query] of [
+      ['tsCRETUNSE529', 'tsCRETUNSE529'],
+      ['TSCRETUNSE529', 'tsCRETUNSE529'],
+      ['tscretsell1532', 'tsCRETSELL1532'],
+      ['TScretSELL1532', 'tsCRETSELL1532'],
+      ['SCCRETSELL014', 'SCCRETSELL014'],
+      ['sccretsell014', 'SCCRETSELL014'],
+      ['ScCretSell014', 'SCCRETSELL014'],
+    ]) {
+      expect(classifyLookupInput(typed)).toMatchObject({ kind: 'container', type: 'tote', query });
+    }
+  });
+
+  it('reads an EAN / UPC barcode as a product scan', () => {
+    expect(classifyLookupInput('8690504012345')).toMatchObject({ kind: 'product', type: 'ean', query: '8690504012345' });
+    expect(classifyLookupInput('012345678905')).toMatchObject({ kind: 'product', type: 'ean' });
   });
 
   it('returns null for empty input', () => {

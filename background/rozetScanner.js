@@ -9,6 +9,7 @@ import { parseUserEntries } from '../shared/stowReportTable.js';
 import { isFeatureAllowed } from '../shared/access.js';
 import { fetchHistoryByDay } from '../shared/historyByDay.js';
 import { ACTIVITY_KEY, mergeActivity, summarizeActivity } from '../shared/userActivity.js';
+import { mergeShiftItems, SHIFT_ITEMS_KEY } from '../shared/shiftItems.js';
 import {
   buildNotifications,
   daysSince,
@@ -104,6 +105,8 @@ async function scanUser(deps, login, watermark, now) {
     status: result.status,
     events: extractFailedStows(recent, login),
     activity: summarizeActivity(result.items, login, now),
+    // Kept for the Analiz tab's "Vardiya ürünleri" list (see storeShiftItems).
+    items: result.items,
     // Rows aren't newest-first across pages: take the latest time.
     newest: newestTime(result.items),
   };
@@ -180,6 +183,7 @@ async function doScan(deps, trigger) {
   });
 
   await storeActivity(results, now);
+  await storeShiftItems(results, now);
 
   // A scan started for the analysis tab must not notify a profile without Rozet.
   const settings = await readSettings();
@@ -199,6 +203,13 @@ async function storeActivity(results, now) {
     if (r.activity) users[r.login] = mergeActivity(users[r.login], r.activity);
   }
   await chrome.storage.local.set({ [ACTIVITY_KEY]: { updatedAt: now.toISOString(), users } });
+}
+
+// Every product each login handled since the previous shift began: the rows
+// this scan read anyway, merged with what earlier scans kept.
+async function storeShiftItems(results, now) {
+  const stored = await readLocal(SHIFT_ITEMS_KEY, undefined);
+  await chrome.storage.local.set({ [SHIFT_ITEMS_KEY]: mergeShiftItems(stored, results, now) });
 }
 
 /** Rozet or the analysis tab: either one keeps the scan running. */

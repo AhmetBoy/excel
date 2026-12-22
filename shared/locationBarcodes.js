@@ -9,6 +9,8 @@
 // P-1-A219-225        position 225 only (A225..E225)
 // P-1-A219D 220-225   one shelf, positions 220..225
 // P-1-A219..221       aisles 219..221 (P-1-A219..P-1-A221 too)
+import { fixKeyboard } from './lookupInput.js';
+
 const QUERY_PATTERN =
   /^P-(\d+)-([A-Z])(\d{3})([A-Z])?(?:\s*\.\.\s*(?:P-(\d+)-([A-Z]))?(\d{3}))?(?:[\s/-]+(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?)?$/i;
 
@@ -20,7 +22,7 @@ const EXAMPLES = 'P-1-A219, P-1-A219D, P-1-A219 220-225 veya P-1-A219..221';
  *   fromPosition: number|null, toPosition: number|null } | { error: string }}
  */
 export function parseLocationQuery(text) {
-  const value = (text ?? '').trim().toUpperCase();
+  const value = fixKeyboard(text).trim().toUpperCase();
   if (!value) return { error: `Bir lokasyon girin (ör. ${EXAMPLES}).` };
   const m = QUERY_PATTERN.exec(value);
   if (!m) return { error: `"${value}" okunamadı. Örnek: ${EXAMPLES}.` };

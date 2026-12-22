@@ -113,6 +113,8 @@ export function buildResultRows({
       consumer: inv.consumer,
       dropZone: pandash?.dropZone ?? null,
       pandashStatus: pandash?.status ?? 'not_requested',
+      // Pandash "unfound": whether amazon.com.tr has a page ('missing' | 'exists' | 'unknown').
+      amazonPage: pandash?.amazonPage ?? null,
       binDescription: sideline?.binDescription ?? null,
       highValue: product?.highValue ?? null,
       imageUrl: product?.imageUrl ?? null,

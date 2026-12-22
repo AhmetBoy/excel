@@ -3,6 +3,7 @@
 
 export const CONTAINER_TYPES = [
   { key: 'vt', label: 'VT', match: /^vt/i },
+  { key: 'cret', label: 'tsCRET / SCCRET', match: /^(ts|sc)cret/i },
   { key: 'ts', label: 'tsX', match: /^tsx/i },
   { key: 'cs', label: 'csX', match: /^csx/i },
   { key: 'pa', label: 'paX', match: /^pax/i },
@@ -10,9 +11,9 @@ export const CONTAINER_TYPES = [
 ];
 const OTHER = { key: 'other', label: 'Diğer' };
 // Panel order: totes first, then bins, VT and the rest.
-const ORDER = ['ts', 'cs', 'pa', 'bin', 'vt', 'other'];
+const ORDER = ['ts', 'cs', 'cret', 'pa', 'bin', 'vt', 'other'];
 
-/** 'ts' | 'cs' | 'pa' | 'bin' | 'vt' | 'other', null without a container. */
+/** 'ts' | 'cs' | 'cret' | 'pa' | 'bin' | 'vt' | 'other', null without a container. */
 export function containerTypeOf(container) {
   const value = (container ?? '').trim();
   if (!value) return null;

@@ -1,4 +1,4 @@
-import { buildTimeRange } from '../shared/parsers/atlasReportParser.js';
+import { ATLAS_QUERY_HASH, buildTimeRange } from '../shared/parsers/atlasReportParser.js';
 import { describeSourceStatus } from '../shared/resultsView.js';
 import {
   buildCombinedTable,
@@ -17,6 +17,8 @@ import {
   UNKNOWN_NAME,
 } from '../shared/stowReportTable.js';
 import { buildXlsx, XLSX_STYLE } from '../shared/xlsxWriter.js';
+import { QUALITY_COLUMNS, qualityValues, unmatchedDefects } from '../shared/reportQuality.js';
+import { sumQuality } from '../shared/stowReportTable.js';
 
 const tabButtons = document.querySelectorAll('.tab');
 const tabPanels = {
@@ -38,6 +40,7 @@ const endDateInput = document.getElementById('report-end-date');
 const endTimeInput = document.getElementById('report-end-time');
 const warehouseInput = document.getElementById('report-warehouse');
 const hourlyCheckbox = document.getElementById('report-hourly');
+const qualityCheckbox = document.getElementById('report-quality');
 const usersInput = document.getElementById('report-users-input');
 const usersSummaryEl = document.getElementById('report-users-summary');
 const queryHashInput = document.getElementById('report-query-hash');
@@ -55,6 +58,7 @@ const footEl = document.getElementById('report-foot');
 const processesEl = document.getElementById('report-processes');
 const viewsEl = document.getElementById('report-views');
 const noteEl = document.getElementById('report-note');
+const qualityNoteEl = document.getElementById('report-quality-note');
 
 const COMBINED_VIEW = 'toplam';
 
@@ -65,6 +69,7 @@ const DEFAULT_SETTINGS = {
   endTime: '23:00',
   queryHash: '',
   hourly: false,
+  quality: false,
   users: '',
   processes: DEFAULT_PROCESSES,
 };
@@ -124,12 +129,13 @@ async function loadSettings() {
   endTimeInput.value = settings.endTime;
   warehouseInput.value = settings.warehouseId;
   hourlyCheckbox.checked = settings.hourly;
+  qualityCheckbox.checked = Boolean(settings.quality);
   usersInput.value = settings.users;
   queryHashInput.value = settings.queryHash;
   const processes = new Set(settings.processes);
   for (const box of processesEl.querySelectorAll('input')) box.checked = processes.has(box.value);
   // Always editable; only expanded when the hash is missing or Atlas rejects it.
-  settingsEl.open = !settings.queryHash;
+  settingsEl.open = !settings.queryHash && !ATLAS_QUERY_HASH;
   updateUsersSummary();
 }
 
@@ -141,6 +147,7 @@ function saveSettings() {
       endTime: endTimeInput.value,
       queryHash: queryHashInput.value.trim(),
       hourly: hourlyCheckbox.checked,
+      quality: qualityCheckbox.checked,
       users: usersInput.value,
       processes: selectedProcesses(),
     },
@@ -216,6 +223,13 @@ function renderHead({ columns, valueLabel }) {
   } else {
     tr.append(el('th', 'Manager'), el('th', valueLabel, 'num total-col'));
   }
+  if (qualityCheckbox.checked) {
+    for (const column of QUALITY_COLUMNS) {
+      const th = el('th', column.label, 'num quality-col');
+      if (column.title) th.title = column.title;
+      tr.append(th);
+    }
+  }
   headEl.replaceChildren(tr);
 }
 
@@ -232,7 +246,8 @@ function renderReport() {
   const viewInfo = currentView();
   const { table, columns } = viewInfo;
   const hourly = Boolean(columns);
-  const columnCount = hourly ? columns.length + 4 : 5;
+  const quality = qualityCheckbox.checked;
+  const columnCount = (hourly ? columns.length + 4 : 5) + (quality ? QUALITY_COLUMNS.length : 0);
   const rows = visibleRows();
 
   renderViews();
@@ -263,6 +278,7 @@ function renderReport() {
         tr.append(
           el('td', fmt(row.total), `num total-col${isTop(row.total, table.totalMax) ? ' top' : ''}`)
         );
+        if (quality) appendQuality(tr, qualityValues(row.quality));
         return tr;
       })
     );
@@ -279,7 +295,25 @@ function renderReport() {
     tr.append(el('td', ''));
   }
   tr.append(el('td', fmt(rows.reduce((sum, r) => sum + r.total, 0)), 'num total-col'));
+  if (quality) appendQuality(tr, qualityValues(sumQuality(rows)));
   footEl.replaceChildren(tr);
+  renderQualityNote(rows);
+}
+
+function appendQuality(tr, values) {
+  for (const column of QUALITY_COLUMNS) {
+    const value = values[column.id];
+    tr.append(el('td', value === null ? '-' : fmt(value), `num quality-col${value > 0 && column.id !== 'dpmo' ? ' quality-hit' : ''}`));
+  }
+}
+
+// Defect names Atlas sent that no column takes: shown so the mapping can be checked live.
+function renderQualityNote(rows) {
+  const unmatched = qualityCheckbox.checked ? unmatchedDefects(rows) : [];
+  qualityNoteEl.hidden = unmatched.length === 0;
+  qualityNoteEl.textContent = unmatched.length
+    ? `Atlas'ın gönderdiği ama sütunu olmayan hata türleri: ${unmatched.join(', ')}`
+    : '';
 }
 
 function setLoading(isLoading, text = 'Rapor getiriliyor...') {
@@ -304,7 +338,8 @@ form.addEventListener('submit', async (event) => {
 
   const warehouseId = warehouseInput.value.trim().toUpperCase();
   warehouseInput.value = warehouseId;
-  const queryHash = queryHashInput.value.trim();
+  // The field overrides the built-in value (empty = built-in).
+  const queryHash = queryHashInput.value.trim() || ATLAS_QUERY_HASH;
   saveSettings();
   if (!queryHash) {
     settingsEl.open = true;
@@ -394,12 +429,14 @@ function exportToXlsx() {
       columns: viewInfo.columns,
       valueLabel: viewInfo.valueLabel,
       title,
+      quality: qualityCheckbox.checked,
     },
     XLSX_STYLE
   );
-  const columnWidths = viewInfo.columns
-    ? [5, 16, 18, ...viewInfo.columns.map(() => 13), 10]
-    : [5, 16, 18, 14, 20];
+  const columnWidths = [
+    ...(viewInfo.columns ? [5, 16, 18, ...viewInfo.columns.map(() => 13), 10] : [5, 16, 18, 14, 20]),
+    ...(qualityCheckbox.checked ? QUALITY_COLUMNS.map(() => 14) : []),
+  ];
 
   const bytes = buildXlsx({
     sheetName: hourly ? `Saatlik ${viewInfo.label}` : viewInfo.label,
@@ -427,6 +464,11 @@ exportButton.addEventListener('click', exportToXlsx);
 usersInput.addEventListener('input', updateUsersSummary);
 usersInput.addEventListener('change', saveSettings);
 hourlyCheckbox.addEventListener('change', saveSettings);
+// The defect counts are already in the last answer: just redraw.
+qualityCheckbox.addEventListener('change', () => {
+  saveSettings();
+  renderReport();
+});
 queryHashInput.addEventListener('change', saveSettings);
 
 loadSettings();

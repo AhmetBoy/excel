@@ -30,7 +30,7 @@ describe('parseAtlasProcessReports', () => {
       { warehouseId: 'XSA9' }
     );
     expect(parsed.paths).toEqual(['Stow', 'Receive']);
-    expect(parsed.byPath.Stow).toEqual([{ login: 'a', managerId: 'mgr', opportunities: 15, totalDefects: 0 }]);
+    expect(parsed.byPath.Stow).toMatchObject([{ login: 'a', managerId: 'mgr', opportunities: 15, totalDefects: 0 }]);
     expect(parsed.byPath.Receive.map((r) => r.login)).toEqual(['b', 'a']);
   });
 

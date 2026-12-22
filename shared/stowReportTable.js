@@ -1,3 +1,5 @@
+import { addQuality, QUALITY_COLUMNS, qualityValues } from './reportQuality.js';
+
 const HOUR_SECONDS = 3600;
 
 // Report processes. Atlas answers per department: inbound holds Stow and
@@ -116,7 +118,7 @@ export function buildStowTable(slotRows, { users = [], names = {} } = {}) {
     const key = login.toLowerCase();
     let entry = byLogin.get(key);
     if (!entry) {
-      entry = { login, name: names[key] ?? null, managerId, values: new Array(slotCount).fill(0), total: 0 };
+      entry = { login, name: names[key] ?? null, managerId, values: new Array(slotCount).fill(0), total: 0, quality: {} };
       byLogin.set(key, entry);
     } else if (!entry.managerId && managerId) {
       entry.managerId = managerId;
@@ -133,6 +135,7 @@ export function buildStowTable(slotRows, { users = [], names = {} } = {}) {
       const entry = ensure(row.login, row.managerId);
       entry.values[slotIndex] += row.opportunities;
       entry.total += row.opportunities;
+      addQuality(entry.quality, row);
     }
   });
 
@@ -163,7 +166,7 @@ export function buildStowTable(slotRows, { users = [], names = {} } = {}) {
  * @returns {Array<Array<{ v: string|number|null, s?: number }>>}
  */
 export function buildStowSheetRows(
-  { table, rows, slots, hourly, title, columns = null, valueLabel = 'Stow (Opportunities)' },
+  { table, rows, slots, hourly, title, columns = null, valueLabel = 'Stow (Opportunities)', quality = false },
   styles
 ) {
   const isTop = (value, max) => value > 0 && value === max;
@@ -179,6 +182,7 @@ export function buildStowSheetRows(
   } else {
     headerRow.push(header('Manager'), header(valueLabel));
   }
+  if (quality) headerRow.push(...QUALITY_COLUMNS.map((column) => header(column.label)));
 
   const bodyRows = rows.map((row, index) => {
     const cells = [{ v: index + 1 }, { v: row.login }, { v: row.name ?? UNKNOWN_NAME }];
@@ -190,6 +194,10 @@ export function buildStowSheetRows(
       cells.push({ v: row.managerId ?? '-' });
     }
     cells.push({ v: row.total, s: isTop(row.total, table.totalMax) ? styles.TOP : styles.BOLD });
+    if (quality) {
+      const values = qualityValues(row.quality);
+      cells.push(...QUALITY_COLUMNS.map((column) => ({ v: values[column.id] })));
+    }
     return cells;
   });
 
@@ -200,8 +208,19 @@ export function buildStowSheetRows(
     footerRow.push(footer(null));
   }
   footerRow.push(footer(rows.reduce((sum, r) => sum + r.total, 0)));
+  if (quality) {
+    const values = qualityValues(sumQuality(rows));
+    footerRow.push(...QUALITY_COLUMNS.map((column) => footer(values[column.id])));
+  }
 
   return [[{ v: title, s: styles.BOLD }], [], headerRow, ...bodyRows, footerRow];
+}
+
+/** All rows' quality counts together (for the footer). */
+export function sumQuality(rows) {
+  const total = {};
+  for (const row of rows) addQuality(total, row.quality ?? {});
+  return total;
 }
 
 /**
@@ -231,13 +250,14 @@ export function buildCombinedTable(tables, processIds) {
       const key = row.login.toLowerCase();
       let entry = byLogin.get(key);
       if (!entry) {
-        entry = { login: row.login, name: row.name, managerId: row.managerId, values: new Array(processIds.length).fill(0), total: 0 };
+        entry = { login: row.login, name: row.name, managerId: row.managerId, values: new Array(processIds.length).fill(0), total: 0, quality: {} };
         byLogin.set(key, entry);
       }
       entry.name ??= row.name;
       entry.managerId ??= row.managerId;
       entry.values[column] += row.total;
       entry.total += row.total;
+      addQuality(entry.quality, row.quality ?? {});
     }
   });
 

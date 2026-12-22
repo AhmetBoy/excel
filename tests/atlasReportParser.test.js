@@ -41,7 +41,7 @@ describe('parseAtlasReport', () => {
     const result = parseAtlasReport(JSON.stringify(json), { warehouseId: 'XSA9' });
 
     expect(result.valid).toBe(true);
-    expect(result.rows).toEqual([
+    expect(result.rows).toMatchObject([
       { login: 'colfatma', managerId: 'akanahmy', opportunities: 1061, totalDefects: 295 },
       { login: 'sseahmet', managerId: 'elifcery', opportunities: 42, totalDefects: 13 },
     ]);
@@ -55,7 +55,9 @@ describe('parseAtlasReport', () => {
       },
     ]);
     const { rows } = parseAtlasReport(json, { warehouseId: 'XSA9' });
-    expect(rows).toEqual([{ login: 'aslandot', managerId: 'akanahmy', opportunities: 860, totalDefects: 3 }]);
+    expect(rows).toEqual([
+      { login: 'aslandot', managerId: 'akanahmy', opportunities: 860, totalDefects: 3, defects: { 'Bin Collision': 3 } },
+    ]);
   });
 
   it('treats a missing Opportunities entry as 0 rather than failing', () => {

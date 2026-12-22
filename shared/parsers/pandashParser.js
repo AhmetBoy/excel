@@ -30,8 +30,9 @@ export function parsePandashJson(raw) {
     }))
     .filter((row) => row.asin.length > 0);
 
+  // Pandash names the marketplace too: "B0FCWKCN7J - TR" (seen 2026-12-22).
   const unfound = (Array.isArray(data.unfound) ? data.unfound : [])
-    .map((asin) => normalizeValue(asin ?? ''))
+    .map((asin) => normalizeValue(asin ?? '').replace(/\s*-\s*[A-Z]{2}$/i, ''))
     .filter((asin) => asin.length > 0);
 
   return { rows, unfound };

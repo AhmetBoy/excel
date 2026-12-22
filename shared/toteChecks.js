@@ -29,6 +29,26 @@ function inventoryRowsOf(rows) {
 }
 
 const NOT_PERMITTED = 'NOT_PERMITTED';
+
+/** Pandash: "ASIN(s) were not found for the mentioned marketplace(s)". */
+function isNotInCatalog(row) {
+  return row.pandashStatus === 'unfound';
+}
+
+// What the amazon.com.tr page said about those ASINs (see background checkCatalog).
+function catalogFinding(rows, asins) {
+  const pages = new Set(rows.map((row) => row.amazonPage));
+  if (pages.has('exists')) {
+    return {
+      level: 'warn',
+      message: `Not in catalog (Pandash TR): ${asins} — Amazon sayfası açılıyor, ISS'e götürmeden önce ürünü kontrol edin`,
+    };
+  }
+  if (pages.size === 1 && pages.has('missing')) {
+    return { level: 'action', message: `Not in catalog — ISS'e götürün: ${asins} (Amazon sayfası yok)` };
+  }
+  return { level: 'action', message: `Not in catalog — ISS'e götürün: ${asins} (Amazon sayfası kontrol edilemedi)` };
+}
 const EMPTY_DROPZONE_VALUES = new Set(['', 'NONE', 'NULL', 'N/A', '-', '—']);
 
 /**
@@ -237,17 +257,29 @@ export function evaluateTote(rows, { pandashOk = true, qtStatus, now = new Date(
   const findings = [];
 
   if (pandashOk) {
+    const notInCatalog = inventoryRows.filter(isNotInCatalog);
     const notPermittedCount = inventoryRows.filter(
-      (row) => effectiveDropZone(row.dropZone) === NOT_PERMITTED
+      (row) => !isNotInCatalog(row) && effectiveDropZone(row.dropZone) === NOT_PERMITTED
     ).length;
-    if (notPermittedCount === inventoryRows.length) {
-      findings.push({ level: 'move', message: "Tote ISS'e gidecek — tüm ürünler NOT_PERMITTED" });
-    } else if (notPermittedCount > 0) {
-      findings.push({
-        level: 'move',
-        message: `Move yapılacak ve ISS'e gidecek — ${notPermittedCount} ürün NOT_PERMITTED`,
-      });
+    const catalogAsins = distinct(notInCatalog.map((row) => upper(row.asin))).join(', ');
+    if (notInCatalog.length + notPermittedCount === inventoryRows.length) {
+      const what = [notPermittedCount > 0 && 'NOT_PERMITTED', notInCatalog.length > 0 && 'Not in catalog'].filter(Boolean);
+      findings.push({ level: 'move', message: `Tote ISS'e gidecek — tüm ürünler ${what.join(' / ')}` });
+    } else {
+      if (notPermittedCount > 0) {
+        findings.push({
+          level: 'move',
+          message: `Move yapılacak ve ISS'e gidecek — ${notPermittedCount} ürün NOT_PERMITTED`,
+        });
+      }
+      if (notInCatalog.length > 0) {
+        findings.push({
+          level: 'move',
+          message: `Move yapılacak ve ISS'e gidecek — ${notInCatalog.length} ürün Not in catalog`,
+        });
+      }
     }
+    if (notInCatalog.length > 0) findings.push(catalogFinding(notInCatalog, catalogAsins));
   } else {
     findings.push({ level: 'warn', message: 'Pandash verisi alınamadı, DropZone kontrol edilemedi' });
   }

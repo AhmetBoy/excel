@@ -78,7 +78,7 @@
       </label>
       <label class="checkbox-label" title="Sideline'dan binDescription okur (ürün başına bir istek).">
         <input id="source-sideline-input" type="checkbox" />
-        Sideline
+        Sideline (Bin Description)
       </label>
       <label class="checkbox-label" title="Her ürünün güncel fiyatını amazon.com.tr'den getirir. Stokta yoksa diğer satıcıların fiyatı, o da yoksa benzer ürünlerin yaklaşık fiyatı (≈) yazılır. Renk TL değerine göre: 2.000+ açık mavi, 5.000+ koyu mavi, 15.000+ turuncu, 30.000+ kırmızı.">
         <input id="amazon-price-input" type="checkbox" />
@@ -139,6 +139,10 @@
           <input id="report-hourly" type="checkbox" />
           Saatlik verileri getir
         </label>
+        <label class="checkbox-label" title="DPMO, PC99 to DropZone, SIPS Over &amp; Short, Damage, Machine Gun, Scan Out Of Sequence, Bin Collision. Aynı Atlas cevabından gelir, ek sorgu yapmaz.">
+          <input id="report-quality" type="checkbox" />
+          Kalite sütunları (DPMO, hatalar)
+        </label>
       </div>
       <div class="report-processes">
         <span>Süreç:</span>
@@ -164,6 +168,7 @@
 
     <section id="report-status" aria-live="polite"></section>
     <p id="report-note" class="report-note" hidden></p>
+    <p id="report-quality-note" class="report-note" hidden></p>
 
     <div id="report-loading" hidden>Rapor getiriliyor...</div>
 
@@ -380,6 +385,8 @@
         </select>
       </label>
       <button id="ua-scan-button" type="button">Şimdi Tara</button>
+      <button id="ua-items-button" type="button" aria-expanded="false" aria-controls="ua-items"
+        title="Listedeki kişilerin vardiyada stowladığı ürünler (LPN / X ASIN / B ASIN)">Vardiya ürünleri</button>
     </div>
     <p id="ua-scan-status" class="rozet-hint" aria-live="polite"></p>
 
@@ -403,6 +410,33 @@
         <tbody id="ua-body"></tbody>
       </table>
     </div>
+
+    <section id="ua-items" class="ua-items" hidden>
+      <h3 class="ua-items-title">Vardiya ürünleri</h3>
+      <div class="rozet-controls">
+        <label class="checkbox-label">Vardiya <select id="ua-items-shift"></select></label>
+        <label class="checkbox-label">Kişi <select id="ua-items-person"></select></label>
+        <label class="checkbox-label">İşlem <select id="ua-items-type"></select></label>
+        <label class="checkbox-label"><input id="ua-items-lpn" type="checkbox"> Sadece LPN'li</label>
+        <button id="ua-items-csv" type="button">Excel'e aktar (CSV)</button>
+      </div>
+      <p id="ua-items-info" class="rozet-hint" aria-live="polite"></p>
+      <div class="rozet-table-wrapper">
+        <table class="rozet-table ua-items-summary">
+          <thead><tr><th>İsim</th><th>Kullanıcı</th><th>Adet</th><th>LPN'li</th><th>Hatalı</th><th>Satır</th></tr></thead>
+          <tbody id="ua-items-summary"></tbody>
+        </table>
+      </div>
+      <div class="rozet-table-wrapper ua-items-scroll">
+        <table class="rozet-table ua-items-table">
+          <thead>
+            <tr><th>Saat</th><th>Kişi</th><th>İşlem</th><th>LPN</th><th>X ASIN</th><th>B ASIN</th><th>Adet</th><th>Nereden</th><th>Nereye</th></tr>
+          </thead>
+          <tbody id="ua-items-body"></tbody>
+        </table>
+      </div>
+      <p id="ua-items-more" class="rozet-hint"></p>
+    </section>
 
     <div id="ua-floors" class="ua-floors"></div>
   </section>
@@ -497,6 +531,7 @@
   <script type="module" src="stowMapTab.js"></script>
   <script type="module" src="rozetTab.js"></script>
   <script type="module" src="userAnalysisTab.js"></script>
+  <script type="module" src="shiftItemsPanel.js"></script>
   <script type="module" src="batchTab.js"></script>
   <script type="module" src="accessUi.js"></script>
   <script type="module" src="imageZoom.js"></script>

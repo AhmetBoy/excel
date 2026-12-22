@@ -120,10 +120,26 @@ async function resolvePandash(asins) {
     combined.unfound.push(...parsed.unfound);
   }
 
-  return {
-    matches: matchPandashResultsToAsins(combined, asins),
-    status: anyRequestFailed ? 'partial_failure' : 'ok',
-  };
+  const matches = matchPandashResultsToAsins(combined, asins);
+  await checkCatalog(matches);
+  return { matches, status: anyRequestFailed ? 'partial_failure' : 'ok' };
+}
+
+// "x ASIN(s) were not found for the mentioned marketplace(s)": the product
+// is not in the TR catalog ("Not in catalog" -> ISS). FC Research's title
+// links to amazon.com.tr/gp/product/<ASIN>; that page is opened (read-only)
+// to back the verdict up: 404 = no catalog page. Only for such ASINs, which
+// are rare, so a normal tote asks Amazon nothing.
+const MAX_CATALOG_CHECKS = 5;
+
+async function checkCatalog(matches) {
+  const unfound = matches.filter((match) => match.status === 'unfound').slice(0, MAX_CATALOG_CHECKS);
+  await Promise.all(
+    unfound.map(async (match) => {
+      const page = await fetchAmazonProductPage(match.asin).catch(() => ({ status: 'network_error' }));
+      match.amazonPage = page.status === 'not_found' ? 'missing' : page.status === 'ok' ? 'exists' : 'unknown';
+    })
+  );
 }
 
 const MAX_PARALLEL_SIDELINE_REQUESTS = 4;

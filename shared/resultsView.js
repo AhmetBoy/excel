@@ -56,7 +56,7 @@ export function describeSourceStatus(status) {
 
 const ROW_PANDASH_WARNINGS = {
   multiple_matches: 'Pandash: Birden fazla kayıt',
-  unfound: 'Pandash: Bulunamadı',
+  unfound: 'Pandash: Not in catalog',
   not_in_response: 'Pandash: Bulunamadı',
 };
 

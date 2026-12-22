@@ -24,6 +24,16 @@ function normalizeTote(prefix, tail) {
   return `${prefix}${/^sa\d+$/i.test(tail) ? tail.toUpperCase() : tail.toLowerCase()}`;
 }
 
+/**
+ * Undoes what a Turkish (Q) keyboard layout does to a scan or a typed code:
+ * a scanner sends the US "-" key, which is "*" in that layout
+ * (P*1*D211Y400 -> P-1-D211Y400); with Caps Lock the i key gives "İ" and
+ * I gives "ı". No barcode, bin, tote or login holds these characters.
+ */
+export function fixKeyboard(text) {
+  return (text ?? '').replace(/\*/g, '-').replace(/İ/g, 'I').replace(/ı/g, 'i');
+}
+
 export const LOOKUP_RULES = [
   {
     // Containers come before the login rule: a csX can be letters only
@@ -34,6 +44,23 @@ export const LOOKUP_RULES = [
     label: 'Tote',
     match: /^tsx(?=[a-z0-9]*\d)[a-z0-9]+$/i,
     build: (m) => ({ query: normalizeTote('tsX', m[0].slice(3)) }),
+  },
+  {
+    // Return / sellable totes: "ts" + upper-case name + digits
+    // (tsCRETUNSE529, tsCRETSELL1532). Any case typed is fixed.
+    kind: 'container',
+    type: 'tote',
+    label: 'Tote',
+    match: /^ts(cret[a-z0-9]*\d)$/i,
+    build: (m) => ({ query: `ts${m[1].toUpperCase()}` }),
+  },
+  {
+    // The same family with an "SC" prefix, all upper case (SCCRETSELL014).
+    kind: 'container',
+    type: 'tote',
+    label: 'Tote',
+    match: /^sc(cret[a-z0-9]*\d)$/i,
+    build: (m) => ({ query: `SC${m[1].toUpperCase()}` }),
   },
   {
     // Shorthand: the last 4 digits of a tote (3245 -> tsXSA903245).
@@ -107,6 +134,16 @@ export const LOOKUP_RULES = [
     build: (m) => ({ query: `LPNUIN${m[0]}` }),
   },
   {
+    // Product barcode: EAN-13 / UPC-12 / GTIN-14 (8690000000000). A product
+    // scan like an ASIN: Sideline (Bin Description) and the container filter
+    // work the same. Tote ids are never digits only.
+    kind: 'product',
+    type: 'ean',
+    label: 'Barkod (EAN)',
+    match: /^\d{12,14}$/,
+    build: (m) => ({ query: m[0] }),
+  },
+  {
     // Bin address, e.g. P-1-A200A100
     kind: 'location',
     type: 'location',
@@ -127,9 +164,7 @@ const FALLBACK_RULE = { kind: 'container', type: 'container', label: 'Container'
  * @returns {{ kind: string, type: string, label: string, query: string, login?: string } | null}
  */
 export function classifyLookupInput(raw) {
-  // A Turkish keyboard with Caps Lock on types "İ" for the i key (and "ı"
-  // for I), which no barcode or login contains.
-  const value = (raw ?? '').trim().replace(/İ/g, 'I').replace(/ı/g, 'i');
+  const value = fixKeyboard(raw).trim();
   if (!value) return null;
 
   for (const rule of LOOKUP_RULES) {

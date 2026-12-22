@@ -89,11 +89,15 @@ describe('rozetScanner', () => {
       const activity = mock.store.userActivity.users.stowerx;
       expect(activity.lastAny.time).toBe(page.records[0].time);
       expect(activity.lastStow.tool).toBe('FCStowAppWebsite');
+      // And the shift's products, kept once even though the next scan reads them again.
+      const kept = mock.store.shiftItems.users.stowerx.length;
+      expect(kept).toBeGreaterThan(0);
 
       // Same rows again: nothing new, no second notification.
       const second = await sendMessage(mock, { type: 'ROZET_SCAN_NOW' });
       expect(second.added).toBe(0);
       expect(mock.api.notifications.create).toHaveBeenCalledTimes(1);
+      expect(mock.store.shiftItems.users.stowerx).toHaveLength(kept);
     } finally {
       vi.useRealTimers();
     }

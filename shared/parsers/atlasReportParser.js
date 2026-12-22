@@ -6,6 +6,15 @@
 // asked for with department "outbound".
 const OPPORTUNITIES_KEY = 'Opportunities';
 
+/**
+ * The getReportingByWarehouseId persisted query's sha256. It is the same for
+ * every user and is not a credential; it changes only when Atlas ships a new
+ * version of the query. Used when the Rapor tab's field is left empty; a
+ * value typed there wins (the way out if Atlas changes it).
+ * TODO: paste the value from the Rapor tab / Atlas Network tab.
+ */
+export const ATLAS_QUERY_HASH = '';
+
 function loginFromAggregationField(aggregationField, warehouseId) {
   const value = String(aggregationField ?? '');
   const prefix = warehouseId ? `${warehouseId}-` : null;
@@ -23,6 +32,20 @@ function opportunitiesFromDefectMap(defectMap) {
   return Number.isFinite(value) ? value : 0;
 }
 
+/**
+ * Every other defectMap entry is one defect type (e.g. "Bin Collision"):
+ * { name: count }, summed when a login has several rows.
+ */
+function addDefects(target, defectMap) {
+  if (!Array.isArray(defectMap)) return target;
+  for (const item of defectMap) {
+    if (!item?.k || item.k === OPPORTUNITIES_KEY) continue;
+    const value = Number(item.v);
+    if (Number.isFinite(value)) target[item.k] = (target[item.k] ?? 0) + value;
+  }
+  return target;
+}
+
 /** Sums the items per login, sorted by opportunities descending. */
 function rowsOfItems(items, warehouseId) {
   const byLogin = new Map();
@@ -38,12 +61,14 @@ function rowsOfItems(items, warehouseId) {
     if (existing) {
       existing.opportunities += opportunities;
       existing.totalDefects += totalDefects;
+      addDefects(existing.defects, item.defectMap);
     } else {
       byLogin.set(login, {
         login,
         managerId: item.managerId ?? null,
         opportunities,
         totalDefects,
+        defects: addDefects({}, item.defectMap),
       });
     }
   }
