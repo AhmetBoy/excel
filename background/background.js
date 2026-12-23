@@ -89,7 +89,7 @@ async function mapWithConcurrency(items, limit, fn, signal = null) {
 async function resolveInventory(toteNumber) {
   const response = await fetchInventoryHtml(toteNumber);
   if (response.status !== 'ok') {
-    return { records: [], status: response.status };
+    return { records: [], status: response.status, httpStatus: response.httpStatus };
   }
 
   const parsed = await parseInventoryHtmlViaOffscreen(response.html);

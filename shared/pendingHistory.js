@@ -12,7 +12,8 @@ import { createTimedCache } from './timedCache.js';
 
 // Read backwards in these steps (days) until the units are explained. FC
 // Research pages a range from its oldest row, so each step is read to its end.
-export const PENDING_HISTORY_STEPS = [7, 23, 60];
+// Six months in all (180 days): older moves to pending are found too.
+export const PENDING_HISTORY_STEPS = [7, 23, 60, 90];
 export const PENDING_HISTORY_DAYS = PENDING_HISTORY_STEPS.reduce((sum, days) => sum + days, 0);
 const MAX_OTHER_EVENTS = 3;
 const CACHE_MS = 5 * 60 * 1000;
@@ -67,16 +68,32 @@ export function pendingLookups(records) {
  *
  * @param {object[]} records - Inventory History rows of the product, any order
  * @param {{ bin: string, quantity: number }} target - quantity: pending units in the bin
- * @returns {{ events: object[], others: object[], complete: boolean }}
+ * @returns {{ events: object[], arrivals: object[], others: object[], complete: boolean }}
+ *   events: where the units became pending (possibly in another bin / tote);
+ *   arrivals: when units that were already pending were moved into this bin
+ *   (e.g. AMNESTY_ADD_BACK from a "vt" tote), newest first;
  *   others: newest moves to pending elsewhere, when none leads to this bin;
  *   complete: the events cover the whole quantity
  */
 export function findPendingEvents(records, { bin, quantity }) {
-  const containers = new Set([upper(bin)]);
+  const target = upper(bin);
+  const containers = new Set([target]);
   const wanted = Math.max(1, quantity || 0);
   const events = [];
+  const arrivals = [];
   const others = [];
   let covered = 0;
+  let arrived = 0;
+
+  const toEvent = (record) => ({
+    at: formatLocalDateTime(new Date(record.time ?? record.date ?? '')) || record.date || '',
+    person: record.person ?? null,
+    quantity: record.quantity ?? null,
+    tool: record.tool ?? null,
+    container: record.newBin || record.oldBin || null,
+    from: record.oldBin ?? null,
+    oldOwner: record.oldOwner ?? null,
+  });
 
   for (const record of [...(records ?? [])].sort((a, b) => timeOf(b) - timeOf(a))) {
     if (!isPending(record.newOwner)) continue;
@@ -84,17 +101,15 @@ export function findPendingEvents(records, { bin, quantity }) {
     const newBin = upper(record.newBin);
     // OP "A" = inventory created, here directly as pending.
     if (isPending(record.oldOwner) && upper(record.op) !== 'A') {
+      // Already pending, moved into this very bin: who brought it here.
+      if (newBin === target && oldBin !== target && arrived < wanted) {
+        arrivals.push(toEvent(record));
+        arrived += Math.abs(record.quantity ?? 0);
+      }
       if (oldBin && containers.has(newBin)) containers.add(oldBin);
       continue;
     }
-    const event = {
-      at: formatLocalDateTime(new Date(record.time ?? record.date ?? '')) || record.date || '',
-      person: record.person ?? null,
-      quantity: record.quantity ?? null,
-      tool: record.tool ?? null,
-      container: record.newBin || record.oldBin || null,
-      oldOwner: record.oldOwner ?? null,
-    };
+    const event = toEvent(record);
     if (containers.has(newBin || oldBin)) {
       events.push(event);
       covered += Math.abs(record.quantity ?? 0);
@@ -103,7 +118,7 @@ export function findPendingEvents(records, { bin, quantity }) {
       others.push(event);
     }
   }
-  return { events, others: events.length > 0 ? [] : others, complete: covered >= wanted };
+  return { events, arrivals, others: events.length > 0 ? [] : others, complete: covered >= wanted };
 }
 
 /** The date ranges of PENDING_HISTORY_STEPS, newest first, without overlap. */

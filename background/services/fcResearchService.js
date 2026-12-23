@@ -1,4 +1,5 @@
 import { classifyResponseStatus, withErrorHandling } from './errorHandler.js';
+import { fcResearchFetch } from './fcResearchFetch.js';
 
 // Verified from the live FC Research page: each results section is loaded
 // with POST <base>/<section> (body s=<query>, plus optional date fields),
@@ -7,7 +8,7 @@ const RESULTS_BASE = 'https://qifcr.eu.aftx.amazonoperations.app/XSA9/results';
 
 function postForm(section, url, fields) {
   return withErrorHandling(section, async () => {
-    const response = await fetch(url, {
+    const response = await fcResearchFetch(url, {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },

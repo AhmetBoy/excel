@@ -2734,6 +2734,13 @@ body:not(.locked) {
   color: #666;
 }
 
+.pending-subtitle {
+  color: #555;
+  font-size: 11px;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
 .pending-error {
   color: #a12a1e;
 }
@@ -2787,10 +2794,13 @@ body:not(.locked) {
 }
 
 .pending-report-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  cursor: pointer;
   min-height: 24px;
+  line-height: 24px;
+}
+
+.pending-report > .small-button {
+  margin-top: 4px;
 }
 
 .pending-report .pending-title {
@@ -2913,4 +2923,254 @@ body:not(.locked) {
 td.quality-hit {
   color: #b42318;
   font-weight: 600;
+}
+
+/* StowMap: product type search + occupancy report */
+#stowmap-report {
+  border: 1px solid #dde1e6;
+  border-radius: 6px;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  background: #fafbfc;
+  font-size: 12px;
+}
+
+#stowmap-report summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.stowmap-report-actions {
+  display: flex;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.stowmap-report-title {
+  font-weight: 700;
+  margin: 8px 0 2px;
+}
+
+.stowmap-detail-table tr.is-clickable {
+  cursor: pointer;
+}
+
+.stowmap-detail-table tr.is-clickable:hover td {
+  background: #f0f4f8;
+}
+
+.stowmap-grid-wrap {
+  overflow-x: auto;
+  max-height: 320px;
+  overflow-y: auto;
+  margin-bottom: 8px;
+}
+
+.stowmap-grid-wrap .stowmap-detail-table th {
+  position: sticky;
+  top: 0;
+  background: #fafbfc;
+}
+
+.stowmap-areas {
+  border: 1px solid #dde1e6;
+  border-radius: 6px;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  background: #fffdf5;
+  font-size: 12px;
+}
+
+.stowmap-areas ul {
+  margin: 4px 0 0;
+  padding-left: 16px;
+}
+
+#stowmap-criteria .stowmap-manual[hidden] {
+  display: none;
+}
+
+.stowmap-report-actions .small-button {
+  margin: 0;
+}
+
+.stowmap-area-aisles {
+  color: #666;
+  font-size: 11px;
+}
+
+/* StowMap, simplified layout */
+.stowmap-step {
+  font-weight: 700;
+  font-size: 13px;
+  margin: 4px 0 6px;
+}
+
+.stowmap-grid {
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+}
+
+.stowmap-more {
+  margin: 6px 0 10px;
+  font-size: 12px;
+}
+
+.stowmap-more > summary {
+  cursor: pointer;
+  color: #1a5fb4;
+  margin-bottom: 6px;
+}
+
+.stowmap-more .checkbox-label {
+  display: block;
+  margin-top: 4px;
+}
+
+details.stowmap-areas > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.stowmap-export-actions {
+  flex-wrap: wrap;
+  margin: 6px 0;
+}
+
+#stowmap-export-download {
+  font-weight: 700;
+}
+
+.occ-crumbs {
+  font-size: 13px;
+  margin: 6px 0;
+}
+
+.link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #1a5fb4;
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+}
+
+.occ-headline {
+  font-weight: 700;
+  font-size: 13px;
+  margin: 4px 0 8px;
+}
+
+.occ-row {
+  display: grid;
+  box-sizing: border-box;
+  grid-template-columns: 9.5em 1fr 4em 9.5em 14px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  margin-bottom: 4px;
+  border: 1px solid #e1e4e8;
+  border-radius: 6px;
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  color: inherit;
+}
+
+button.occ-row {
+  cursor: pointer;
+}
+
+button.occ-row:hover {
+  border-color: #1a5fb4;
+  background: #f5f9ff;
+}
+
+.occ-name {
+  font-weight: 600;
+}
+
+.occ-bar {
+  height: 10px;
+  border-radius: 5px;
+  background: #eceff3;
+  overflow: hidden;
+}
+
+.occ-fill {
+  display: block;
+  height: 100%;
+  background: #2e9d4b;
+}
+
+.occ-mid .occ-fill {
+  background: #e0a400;
+}
+
+.occ-high .occ-fill {
+  background: #d0392b;
+}
+
+.occ-percent {
+  font-weight: 700;
+  text-align: right;
+}
+
+.occ-free {
+  color: #666;
+  font-size: 12px;
+  text-align: right;
+}
+
+.occ-go {
+  color: #1a5fb4;
+  font-weight: 700;
+}
+
+.occ-shelves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.occ-chip {
+  padding: 3px 8px;
+  border-radius: 12px;
+  background: #e8f5ec;
+  color: #1d6b2c;
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.occ-chip.occ-mid {
+  background: #fff6e0;
+  color: #8a6500;
+}
+
+.occ-chip.occ-high {
+  background: #fde4e4;
+  color: #c0392b;
+}
+
+.occ-search {
+  margin: 0 0 4px;
+}
+
+.occ-table td,
+.occ-table th {
+  text-align: center;
+}
+
+.locbar-units-changed {
+  color: #8a6500;
+  font-weight: 700;
+}
+
+.locbar-progress {
+  color: #666;
+  font-size: 12px;
+  align-self: center;
 }

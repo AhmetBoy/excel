@@ -44,19 +44,34 @@ function describeError(response) {
 
 /* ---------- pending'e alınma ---------- */
 
-function eventLine(event, bin) {
+function eventLine(event, bin, { arrival = false } = {}) {
   const line = el('div', 'pending-event');
   line.append(el('strong', null, event.person ?? '?'));
   const parts = [event.at || '?', `${event.quantity ?? '?'} adet`, event.tool ?? 'tool yok'];
-  if (event.container && event.container.toUpperCase() !== bin.toUpperCase()) parts.push(event.container);
+  if (arrival) {
+    if (event.from) parts.push(`${event.from} → bu bin`);
+  } else if (event.container && event.container.toUpperCase() !== bin.toUpperCase()) {
+    parts.push(`başka yerde: ${event.container}`);
+  }
   line.append(` · ${parts.join(' · ')}`);
   return line;
 }
 
 export function historyNodes(response, bin) {
   const events = response.events ?? [];
+  const arrivals = response.arrivals ?? [];
   const others = response.others ?? [];
-  const nodes = events.map((event) => eventLine(event, bin));
+  const nodes = [];
+  // Units that were already pending when they were moved into this bin:
+  // who brought them, then where / by whom they first went pending.
+  if (arrivals.length > 0) {
+    nodes.push(
+      el('div', 'pending-subtitle', "Bu bine pending olarak getiren"),
+      ...arrivals.map((event) => eventLine(event, bin, { arrival: true }))
+    );
+    if (events.length > 0) nodes.push(el('div', 'pending-subtitle', "İlk pending'e çeken"));
+  }
+  nodes.push(...events.map((event) => eventLine(event, bin)));
   if (response.status !== 'ok' && response.status !== 'partial_failure') {
     nodes.push(el('div', 'pending-error', `Inventory History okunamadı: ${describeError(response)}`));
     return nodes;

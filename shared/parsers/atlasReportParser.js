@@ -11,9 +11,8 @@ const OPPORTUNITIES_KEY = 'Opportunities';
  * every user and is not a credential; it changes only when Atlas ships a new
  * version of the query. Used when the Rapor tab's field is left empty; a
  * value typed there wins (the way out if Atlas changes it).
- * TODO: paste the value from the Rapor tab / Atlas Network tab.
  */
-export const ATLAS_QUERY_HASH = '';
+export const ATLAS_QUERY_HASH = '743a06934850c780d0251262189e145dabc81be58857f25271e2b26a4fd4f4ed';
 
 function loginFromAggregationField(aggregationField, warehouseId) {
   const value = String(aggregationField ?? '');

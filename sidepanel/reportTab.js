@@ -192,7 +192,7 @@ function currentView() {
     label: process.label,
     table: tables[view],
     columns: hourly ? slots.map(formatSlotLabel) : null,
-    valueLabel: `${process.label} (Opportunities)`,
+    valueLabel: `${process.label} (Opportunities − Defects)`,
   };
 }
 

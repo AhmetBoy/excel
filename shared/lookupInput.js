@@ -34,6 +34,20 @@ export function fixKeyboard(text) {
   return (text ?? '').replace(/\*/g, '-').replace(/İ/g, 'I').replace(/ı/g, 'i');
 }
 
+const TURKISH_LETTERS = { ç: 'c', ğ: 'g', ö: 'o', ş: 's', ü: 'u', Ç: 'C', Ğ: 'G', Ö: 'O', Ş: 'S', Ü: 'U' };
+
+/**
+ * A login as FC Research knows it: lower-case English letters. Fixes the
+ * Turkish keyboard (Caps Lock "İ" / "ı") and Turkish letters typed in
+ * place of English ones ("ahmetçelik" -> "ahmetcelik").
+ */
+export function normalizeLogin(text) {
+  return fixKeyboard(text)
+    .replace(/[çğöşüÇĞÖŞÜ]/g, (c) => TURKISH_LETTERS[c])
+    .trim()
+    .toLowerCase();
+}
+
 export const LOOKUP_RULES = [
   {
     // Containers come before the login rule: a csX can be letters only
@@ -164,7 +178,11 @@ const FALLBACK_RULE = { kind: 'container', type: 'container', label: 'Container'
  * @returns {{ kind: string, type: string, label: string, query: string, login?: string } | null}
  */
 export function classifyLookupInput(raw) {
-  const value = fixKeyboard(raw).trim();
+  // No barcode, bin or tote holds a Turkish letter, so folding them only
+  // ever helps a login.
+  const value = fixKeyboard(raw)
+    .replace(/[çğöşüÇĞÖŞÜ]/g, (c) => TURKISH_LETTERS[c])
+    .trim();
   if (!value) return null;
 
   for (const rule of LOOKUP_RULES) {

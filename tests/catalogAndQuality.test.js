@@ -61,6 +61,13 @@ describe('Rapor quality columns', () => {
     expect(columnOfDefect('Something else')).toBeNull();
   });
 
+  it('counts Opportunities minus Total Defects, and reads Turkish-typed logins in the user list', async () => {
+    const { parseUserEntries } = await import('../shared/stowReportTable.js');
+    expect(parseUserEntries('Ali ALİ\nÇetin çetın')).toEqual([{ login: 'ali', name: 'Ali' }, { login: 'cetin', name: 'Çetin' }]);
+    const table = buildStowTable([[{ login: 'ali', managerId: null, opportunities: 100, totalDefects: 3 }]]);
+    expect(table.rows[0].total).toBe(97);
+  });
+
   it('sums defects over hours and computes DPMO from the totals', () => {
     const item = (opportunities, defects) => ({
       aggregationField: 'XSA9-ali',

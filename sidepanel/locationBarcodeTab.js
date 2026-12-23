@@ -63,14 +63,11 @@ function saveOptions() {
   });
 }
 
-// The filters redraw a shown list; the auto fetch applies from the next "Göster".
-for (const filter of [hrvInput, pendingInput, lpnInput, hrvProductInput]) {
-  filter.addEventListener('change', () => {
-    saveOptions();
-    if (output.childElementCount > 0) show();
-  });
+// Options only take effect with "Göster": picking several boxes must not
+// start a search (a long one) after each tick.
+for (const option of [hrvInput, pendingInput, lpnInput, hrvProductInput, autoProductsInput]) {
+  option.addEventListener('change', saveOptions);
 }
-autoProductsInput.addEventListener('change', saveOptions);
 
 /* ---------- barcodes on / off (admin only) ---------- */
 
@@ -88,6 +85,8 @@ function codeElement(code) {
 // Codes already on screen switch in place; nothing is fetched again.
 function redrawCodes() {
   for (const node of output.querySelectorAll('.locbar-code')) node.replaceWith(codeElement(node.dataset.code));
+  // Printing is for barcode labels: only offered while barcodes are shown.
+  for (const node of output.querySelectorAll('.locbar-print')) node.hidden = !(barcodesAllowed && barcodesInput.checked);
 }
 
 async function refreshBarcodeAccess() {
@@ -184,9 +183,9 @@ function updateReport() {
     product.classList.toggle('pending-filtered-out', !matches);
   }
   for (const card of view.cards) {
-    // A bin that couldn't be read stays, so it isn't silently lost.
-    const keep =
-      !filtering || card.dataset.state === 'error' || card.querySelector('.locbar-product:not(.pending-filtered-out)');
+    // With a person / tool picked only bins holding their products stay; a
+    // bin that couldn't be read holds none of them (shown again without a pick).
+    const keep = !filtering || card.querySelector('.locbar-product:not(.pending-filtered-out)');
     card.classList.toggle('pending-filtered-out', !keep);
   }
   updateShelves();
@@ -283,8 +282,9 @@ async function loadProducts(card, bin, filters) {
     const response = await chrome.runtime.sendMessage({ type: 'BIN_INVENTORY', bin: bin.id, filters });
     if (!response) throw new Error('Arka plan betiğinden yanıt alınamadı.');
     if (response.status !== 'ok' && response.status !== 'no_data' && response.status !== 'not_found') {
-      throw new Error(response.message ?? `Inventory: ${response.status}`);
+      throw new Error(response.message ?? `Inventory okunamadı: ${response.status}${response.httpStatus ? ` (HTTP ${response.httpStatus})` : ""}. "Ürünler" ile tekrar deneyin.`);
     }
+    showLiveCounts(card, bin, response.records ?? []);
     const records = filtered
       ? filterProductRecords(response.records, filters, highValueAsins(response.products))
       : response.records;
@@ -345,10 +345,24 @@ async function loadProducts(card, bin, filters) {
   }
 }
 
+// The StowMap CSV is a snapshot from when it was downloaded; once a bin's
+// Inventory is read its live units / ASIN count replace it.
+function showLiveCounts(card, bin, records) {
+  const units = records.reduce((sum, r) => sum + (Number.parseInt(r.quantity, 10) || 0), 0);
+  const asins = new Set(records.map((r) => (r.asin ?? '').trim().toUpperCase()).filter(Boolean)).size;
+  const node = card.querySelector('.locbar-units');
+  node.textContent = `FC: ${units} adet · ${asins} çeşit`;
+  const differs = units !== bin.totalUnits || asins !== bin.unique;
+  node.classList.toggle('locbar-units-changed', differs);
+  node.title = `StowMap CSV'de: ${bin.totalUnits} adet · ${bin.unique} çeşit` + (differs ? ' (CSV eski)' : '');
+}
+
 function binCard(bin, filters) {
   const card = el('article', 'locbar-bin');
   const head = el('div', 'locbar-bin-head');
-  head.append(el('span', 'locbar-units', `${bin.totalUnits} adet · ${bin.unique} çeşit`));
+  const counts = el('span', 'locbar-units', `StowMap: ${bin.totalUnits} adet · ${bin.unique} çeşit`);
+  counts.title = "StowMap CSV'sindeki sayı (CSV indirildiği andaki). Ürünler getirilince FC'deki güncel sayı yazılır.";
+  head.append(counts);
   const button = el('button', 'small-button locbar-products-button', 'Ürünler');
   button.type = 'button';
   button.addEventListener('click', () => loadProducts(card, bin, filters));
@@ -361,8 +375,7 @@ function binCard(bin, filters) {
   return card;
 }
 
-async function loadAllProducts(cards, button, run = runId, cancelButton = null) {
-  button.disabled = true;
+async function loadAllProducts(cards, progress, run = runId, cancelButton = null) {
   if (cancelButton) cancelButton.hidden = false;
   let next = 0;
   let done = 0;
@@ -371,12 +384,11 @@ async function loadAllProducts(cards, button, run = runId, cancelButton = null) 
       const card = cards[next++];
       await card.loadProducts();
       done += 1;
-      button.textContent = `Getiriliyor… ${done}/${cards.length}`;
+      progress.textContent = `Ürünler getiriliyor… ${done}/${cards.length} bin`;
     }
   };
   await Promise.all(Array.from({ length: Math.min(MAX_PARALLEL_BINS, cards.length) }, worker));
-  button.textContent = `Tüm ürünleri getir (${cards.length} bin)`;
-  button.disabled = false;
+  progress.textContent = '';
   if (cancelButton && run === runId) cancelButton.hidden = true;
   // Cancelled: the bins that were already on their way have arrived now.
   if (view?.cancelled && view.cards === cards) updateCancelledStatus(view);
@@ -401,7 +413,7 @@ function updateCancelledStatus(shownView) {
   const total = shownView.cards.length;
   setStatus(
     `${shownView.range}: arama iptal edildi · ${checked}/${total} bin kontrol edildi. ` +
-      `Kalan binleri "Ürünler" ile tek tek veya "Tüm ürünleri getir" ile yeniden açabilirsiniz. (${shownView.source})`,
+      `Kalan binleri "Ürünler" ile tek tek açabilir ya da "Göster" ile aramayı yeniden başlatabilirsiniz. (${shownView.source})`,
     'warn'
   );
 }
@@ -493,7 +505,7 @@ async function show() {
   // StowMap counts: units and Unique ASIN Count added up over the bins.
   const totalUnits = bins.reduce((sum, bin) => sum + bin.totalUnits, 0);
   const totalVariety = bins.reduce((sum, bin) => sum + bin.unique, 0);
-  const baseSummary = `${bins.length} dolu bin · ${totalUnits} adet · ${totalVariety} çeşit${hrvNote}`;
+  const baseSummary = `${bins.length} dolu bin · ${totalUnits} adet · ${totalVariety} çeşit (StowMap CSV'ye göre)${hrvNote}`;
   setStatus(`${range}: ${baseSummary}. (${source})`, 'ok');
 
   const cards = [];
@@ -521,19 +533,16 @@ async function show() {
   });
 
   const toolbar = el('div', 'locbar-toolbar');
-  const allButton = el('button', null, `Tüm ürünleri getir (${cards.length} bin)`);
-  allButton.type = 'button';
+  const progress = el('span', 'locbar-progress');
   const cancelButton = el('button', 'btn-danger locbar-cancel', 'İptal');
   cancelButton.type = 'button';
   cancelButton.title = 'Aramayı durdur (Esc)';
   cancelButton.hidden = true;
   cancelButton.addEventListener('click', () => cancelSearch(shownView));
-  allButton.addEventListener('click', () => {
-    shownView.cancelled = false;
-    loadAllProducts(cards, allButton, runId, cancelButton);
-  });
-  const printButton = el('button', null, 'Yazdır');
+  // Prints the barcode labels; offered only while barcodes are shown.
+  const printButton = el('button', 'locbar-print', 'Barkodları yazdır');
   printButton.type = 'button';
+  printButton.hidden = !(barcodesAllowed && barcodesInput.checked);
   printButton.addEventListener('click', () => {
     document.body.classList.add('printing-locbar');
     window.print();
@@ -543,7 +552,7 @@ async function show() {
   csvButton.type = 'button';
   csvButton.title = 'Ekrandaki ürünler; kişi / tool seçimi varsa yalnız ona uyanlar.';
   csvButton.addEventListener('click', exportCsv);
-  toolbar.append(allButton, cancelButton, csvButton, printButton);
+  toolbar.append(csvButton, cancelButton, printButton, progress);
   const exportNote = el('div', 'locbar-export-note');
   const report = createPendingReport({ onChange: updateReport });
 
@@ -578,7 +587,7 @@ async function show() {
       }
       return;
     }
-    await loadAllProducts(cards, allButton, run, cancelButton);
+    await loadAllProducts(cards, progress, run, cancelButton);
   }
 }
 

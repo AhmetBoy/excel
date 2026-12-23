@@ -15,6 +15,13 @@ import { classifyExpiration, parseExpirationDate } from './expiration.js';
 export function attributeUnits(lookup, response) {
   const read = response.status === 'ok' || response.status === 'partial_failure';
   let left = lookup.quantity || 0;
+  const arrival = response.arrivals?.[0] ?? null;
+  const brought = {
+    broughtBy: arrival?.person ?? null,
+    broughtTool: arrival?.tool ?? null,
+    broughtAt: arrival?.at ?? '',
+    broughtFrom: arrival?.from ?? null,
+  };
   const rows = (response.events ?? []).map((event) => {
     const units = Math.min(left, Math.abs(event.quantity ?? 0));
     left -= units;
@@ -26,6 +33,7 @@ export function attributeUnits(lookup, response) {
       movedQuantity: event.quantity ?? null,
       container: event.container ?? null,
       missing: null,
+      ...brought,
     };
   });
   if (left > 0 || rows.length === 0) {
@@ -37,6 +45,7 @@ export function attributeUnits(lookup, response) {
       movedQuantity: null,
       container: null,
       missing: read ? 'Kayıt bulunamadı' : 'History okunamadı',
+      ...brought,
     });
   }
   return rows;
@@ -127,6 +136,10 @@ const COLUMNS = [
   ['tool', 'Tool'],
   ['movedQuantity', 'Çekilen adet'],
   ['container', 'Çekildiği yer'],
+  ['broughtBy', 'Bu bine getiren'],
+  ['broughtAt', 'Getirme tarihi'],
+  ['broughtTool', 'Getirme tool'],
+  ['broughtFrom', 'Getirildiği yer'],
   ['openTickets', 'Açık River ticket'],
   ['tickets', 'River ticketları'],
   ['note', 'Not'],

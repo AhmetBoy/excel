@@ -271,63 +271,72 @@
         CSV yükle
         <input id="stowmap-file" type="file" accept=".csv,text/csv" multiple hidden />
       </label>
-      <span class="hint">Her kat için StowMap BinStatus_Report CSV'si. Bir katı yeniden yüklemek o katın kayıtlarını sıfırlar.</span>
+      <span id="stowmap-floors" class="hint">Her kat için StowMap BinStatus_Report CSV'si yükleyin.</span>
     </div>
-    <ul id="stowmap-floors"></ul>
 
     <form id="stowmap-criteria" hidden>
-      <div class="report-grid">
+      <div class="stowmap-step">1. Nereye bakılsın?</div>
+      <div class="report-grid stowmap-grid">
+        <label>Ürün türü
+          <select id="stowmap-category"></select>
+        </label>
         <label>Kat
           <select id="stowmap-floor"></select>
         </label>
         <label>Pick Tower
           <select id="stowmap-tower"></select>
         </label>
-        <label>Koridor (isteğe bağlı)
-          <input id="stowmap-aisles" type="text" placeholder="ör. 215 veya 205-209" autocomplete="off" />
-        </label>
-        <label>Sıra (isteğe bağlı)
-          <input id="stowmap-positions" type="text" placeholder="ör. 110-150" autocomplete="off" />
-        </label>
-        <label>Dropzone (isteğe bağlı)
+        <label>Dropzone
           <select id="stowmap-dropzone"></select>
         </label>
       </div>
-      <div class="stowmap-shelves">
-        <span>Bin:</span>
-        <span id="stowmap-shelves"></span>
+      <details class="stowmap-more">
+        <summary>Daralt: koridor, sıra, bin</summary>
+        <div class="report-grid stowmap-grid">
+          <label>Koridor
+            <input id="stowmap-aisles" type="text" placeholder="ör. 215 veya 205-209" autocomplete="off" />
+          </label>
+          <label>Sıra
+            <input id="stowmap-positions" type="text" placeholder="ör. 110-150" autocomplete="off" />
+          </label>
+        </div>
+        <div class="stowmap-shelves">
+          <span>Bin:</span>
+          <span id="stowmap-shelves"></span>
+        </div>
         <label class="checkbox-label"><input id="stowmap-hrv" type="checkbox" /> Sadece HRV alabilen</label>
         <label class="checkbox-label" title="0/6 gibi hiç ürün atılmamış lokasyonlar önerilmez ve Excel'e yazılmaz"><input id="stowmap-skip-empty" type="checkbox" /> Hiç ürün atılmamış lokasyonları önerme</label>
-      </div>
+      </details>
     </form>
 
+    <section id="stowmap-result" aria-live="polite"></section>
+
     <details id="stowmap-export" hidden>
-      <summary>Excel listeleri</summary>
-      <p class="hint">Yukarıdan bir seçim yapıp bölüm olarak ekleyin; bölümler Excel'de bu sırayla alt alta gelir. Kayıtlı liste her indirmede en son yüklenen CSV'den güncel verilerle oluşturulur.</p>
-      <div class="report-grid">
+      <summary>Excel listesi</summary>
+      <p class="hint">Yukarıda bir seçim yapın ve "+ Seçimi ekle"ye basın. Eklenen her seçim Excel'de ayrı bir bölüm olur; "Excel indir" hepsini tek dosyada indirir.</p>
+      <div class="stowmap-export-actions">
         <label>Sıralama
           <select id="stowmap-export-sort"></select>
         </label>
         <label class="checkbox-label"><input id="stowmap-export-available" type="checkbox" checked /> Sadece boş yeri olanlar</label>
-        <button id="stowmap-export-add" type="button">+ Seçimi bölüm olarak ekle</button>
       </div>
-      <ol id="stowmap-export-sections"></ol>
       <div class="stowmap-export-actions">
-        <input id="stowmap-export-name" type="text" placeholder="Liste adı (ör. Kat 2 A binleri)" autocomplete="off" />
-        <button id="stowmap-export-save" type="button">Kaydet</button>
+        <button id="stowmap-export-add" type="button">+ Seçimi ekle</button>
+        <button id="stowmap-export-download" type="button">Excel indir</button>
         <button id="stowmap-export-clear" type="button">Temizle</button>
       </div>
+      <ol id="stowmap-export-sections"></ol>
       <div id="stowmap-export-status" class="hint"></div>
-      <div class="stowmap-next-title">Kayıtlı listeler</div>
-      <ul id="stowmap-export-saved"></ul>
     </details>
 
-    <details id="stowmap-detail" hidden>
-      <summary id="stowmap-detail-summary">Detay</summary>
-      <div id="stowmap-detail-body"></div>
+    <details id="stowmap-report" hidden>
+      <summary id="stowmap-report-summary">Doluluk raporu</summary>
+      <div id="stowmap-report-body"></div>
+      <div class="stowmap-report-actions">
+        <button id="stowmap-report-csv" type="button" class="small-button">Bu tabloyu CSV indir</button>
+        <button id="stowmap-report-print" type="button" class="small-button">Yazdır</button>
+      </div>
     </details>
-
-    <section id="stowmap-result" aria-live="polite"></section>
   </section>
 
   <section id="tab-rozet" class="tab-panel" hidden>

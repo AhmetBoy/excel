@@ -1,4 +1,5 @@
 import { addQuality, QUALITY_COLUMNS, qualityValues } from './reportQuality.js';
+import { normalizeLogin } from './lookupInput.js';
 
 const HOUR_SECONDS = 3600;
 
@@ -43,6 +44,14 @@ export function missingProcesses(processIds, paths) {
 export const UNKNOWN_NAME = 'Bilinmiyor';
 
 /**
+ * The count shown for an Atlas row: Opportunities minus Total Defects
+ * (units done right). Never below zero.
+ */
+export function countedUnits(row) {
+  return Math.max(0, (row.opportunities ?? 0) - (row.totalDefects ?? 0));
+}
+
+/**
  * Splits a range into consecutive one-hour slots. The last slot is
  * shorter if the range doesn't end on a whole hour (e.g. 15:00-17:30 ->
  * 15-16, 16-17, 17-17:30).
@@ -72,7 +81,7 @@ export function parseUserEntries(text) {
   for (const line of (text ?? '').split(/[\r\n,;]+/)) {
     const words = line.trim().split(/\s+/).filter(Boolean);
     if (words.length === 0) continue;
-    const login = words.pop().toLowerCase();
+    const login = normalizeLogin(words.pop());
     const name = words.join(' ') || null;
     const existing = byLogin.get(login);
     if (!existing) byLogin.set(login, { login, name });
@@ -133,8 +142,9 @@ export function buildStowTable(slotRows, { users = [], names = {} } = {}) {
     for (const row of rows ?? []) {
       if (allowed && !allowed.has(row.login.toLowerCase())) continue;
       const entry = ensure(row.login, row.managerId);
-      entry.values[slotIndex] += row.opportunities;
-      entry.total += row.opportunities;
+      const units = countedUnits(row);
+      entry.values[slotIndex] += units;
+      entry.total += units;
       addQuality(entry.quality, row);
     }
   });
@@ -166,7 +176,7 @@ export function buildStowTable(slotRows, { users = [], names = {} } = {}) {
  * @returns {Array<Array<{ v: string|number|null, s?: number }>>}
  */
 export function buildStowSheetRows(
-  { table, rows, slots, hourly, title, columns = null, valueLabel = 'Stow (Opportunities)', quality = false },
+  { table, rows, slots, hourly, title, columns = null, valueLabel = 'Stow (Opportunities − Defects)', quality = false },
   styles
 ) {
   const isTop = (value, max) => value > 0 && value === max;

@@ -114,3 +114,16 @@ describe('describeSection / exportFileName', () => {
     expect(exportFileName('Kat 2 / A binleri', new Date(2026, 10, 11, 9, 5))).toBe('Kat_2_A_binleri_20261111-0905.xlsx');
   });
 });
+
+describe('product type sections', () => {
+  it('take the type from every floor, floor first, and say so', () => {
+    const bins = [
+      expandBin(['P-3-A200A110', 'DRAWER', 'dz-P-OXIDIZERS', 1, 1, 6, 0, 0]),
+      expandBin(['P-1-A212A190', 'DRAWER', 'dz-P-OXIDIZERS', 1, 0, 6, 0, 0]),
+      expandBin(['P-1-A212A191', 'DRAWER', 'dz-P-1A', 1, 0, 6, 0, 0]),
+    ];
+    const section = { category: 'oxidizers', floor: '*', onlyAvailable: true };
+    expect(selectSectionBins(bins, {}, section).map((b) => b.id)).toEqual(['P-1-A212A190', 'P-3-A200A110']);
+    expect(describeSection(section)).toMatch(/^Oxidizers · tüm katlar/);
+  });
+});

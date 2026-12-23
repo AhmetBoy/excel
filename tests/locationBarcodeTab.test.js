@@ -128,6 +128,17 @@ describe('Lokasyon', () => {
     expect(local.locationBarcodeOptions.riverStatuses).toContain('closed');
   });
 
+  it('does not search when an option is ticked, only with Göster', async () => {
+    const card = document.querySelector('.locbar-bin');
+    const box = document.getElementById('locbar-pending');
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(document.querySelector('.locbar-bin')).toBe(card);
+    expect(sent).toEqual([]);
+    expect(local.locationBarcodeOptions.pendingOnly).toBe(true);
+  });
+
   it('cancels a long search with İptal or Esc', async () => {
     let release;
     const held = new Promise((resolve) => (release = resolve));
@@ -136,11 +147,12 @@ describe('Lokasyon', () => {
       if (message.type === 'BIN_INVENTORY') await held;
       return answers[message.type];
     };
+    expect(document.querySelector('.locbar-cancel').hidden).toBe(true);
+    // Products are fetched by "Göster" with "Ürün bilgilerini otomatik getir" on.
+    document.getElementById('locbar-auto-products').checked = true;
+    document.getElementById('locbar-form').requestSubmit();
+    await vi.waitFor(() => expect(document.querySelector('.locbar-cancel').hidden).toBe(false));
     const cancel = document.querySelector('.locbar-cancel');
-    expect(cancel.hidden).toBe(true);
-    const all = [...document.querySelectorAll('.locbar-toolbar button')].find((b) => b.textContent.startsWith('Tüm ürünleri'));
-    all.click();
-    expect(cancel.hidden).toBe(false);
     // Esc only counts while the Lokasyon tab is on screen.
     const tab = document.getElementById('tab-location');
     tab.hidden = true;

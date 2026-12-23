@@ -68,11 +68,12 @@ describe('findPendingEvents', () => {
 describe('createPendingHistoryReader', () => {
   const now = () => new Date(2026, 11, 21, 12);
 
-  it('covers 90 days backwards without gaps', () => {
+  it('covers six months (180 days) backwards without gaps', () => {
     expect(pendingHistoryRanges(now()).map((r) => [r.startSearchDateString, r.endSearchDateString])).toEqual([
       ['12/15/2026', '12/21/2026'],
       ['11/22/2026', '12/14/2026'],
       ['09/23/2026', '11/21/2026'],
+      ['06/25/2026', '09/22/2026'],
     ]);
   });
 
@@ -98,6 +99,28 @@ describe('createPendingHistoryReader', () => {
       },
     });
     expect((await read({ bin: BIN, query: 'ZZ1', asin: 'B0AAAAAAAA', quantity: 1 })).status).toBe('auth_required');
-    expect(seen).toEqual(['ZZ1', 'ZZ1', 'ZZ1', 'B0AAAAAAAA']);
+    expect(seen).toEqual(['ZZ1', 'ZZ1', 'ZZ1', 'ZZ1', 'B0AAAAAAAA']);
+  });
+});
+
+describe('units that came into the bin already pending', () => {
+  // P-2-A204D183, LPNUIN13389204: went pending at a pick in P-2-A205E143,
+  // then AMNESTY_ADD_BACK moved it from vtP-2-A205E143 into this bin.
+  const target = 'P-2-A204D183';
+  const history = [
+    row('2026-07-19T16:30:52Z', {
+      person: 'enesdem', tool: 'AMNESTY_ADD_BACK', oldBin: 'vtP-2-A205E143', newBin: target,
+      oldOwner: 'pending-research', newOwner: 'pending-research',
+    }),
+    row('2026-07-16T21:25:00Z', {
+      person: 'talihurm', tool: 'FCPickCompleteService', oldBin: 'P-2-A205E143', newBin: 'vtP-2-A205E143',
+    }),
+  ];
+
+  it('names who brought them here and where they first went pending', () => {
+    const { events, arrivals, complete } = findPendingEvents(history, { bin: target, quantity: 1 });
+    expect(arrivals.map((e) => [e.person, e.tool, e.from])).toEqual([['enesdem', 'AMNESTY_ADD_BACK', 'vtP-2-A205E143']]);
+    expect(events.map((e) => [e.person, e.tool, e.container])).toEqual([['talihurm', 'FCPickCompleteService', 'vtP-2-A205E143']]);
+    expect(complete).toBe(true);
   });
 });

@@ -1,4 +1,5 @@
 import { classifyResponseStatus, withErrorHandling } from './errorHandler.js';
+import { fcResearchFetch } from './fcResearchFetch.js';
 
 // VERIFIED from spec section 2 (Uygulama 1 - Inventory): method, URL, and
 // the single form field `s`. NOT yet verified against a live session.
@@ -19,7 +20,7 @@ const INVENTORY_URL =
  */
 export function fetchInventoryHtml(toteNumber) {
   return withErrorHandling('inventory', async () => {
-    const response = await fetch(INVENTORY_URL, {
+    const response = await fcResearchFetch(INVENTORY_URL, {
       method: 'POST',
       credentials: 'include',
       headers: {

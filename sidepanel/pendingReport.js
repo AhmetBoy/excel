@@ -7,6 +7,24 @@ const GROUPS = [
   { field: 'tool', title: 'Tool' },
 ];
 
+const OPEN_KEY = 'pendingReportOpen'; // localStorage, per viewer
+
+function readOpen() {
+  try {
+    return localStorage.getItem(OPEN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function saveOpen(open) {
+  try {
+    localStorage.setItem(OPEN_KEY, open ? '1' : '0');
+  } catch {
+    // kept for this list only
+  }
+}
+
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -23,9 +41,12 @@ export function createPendingReport({ onChange }) {
   const selection = { person: new Set(), tool: new Set() };
   const isFiltering = () => selection.person.size > 0 || selection.tool.size > 0;
 
-  const element = el('section', 'pending-report');
+  // Opens and closes; closed it still shows the totals in its title line.
+  const element = el('details', 'pending-report');
   element.hidden = true;
-  const total = el('div', 'pending-report-total');
+  element.open = readOpen();
+  element.addEventListener('toggle', () => saveOpen(element.open));
+  const total = el('span', 'pending-report-total');
   const clear = el('button', 'small-button', 'Seçimi temizle');
   clear.type = 'button';
   clear.addEventListener('click', () => {
@@ -33,9 +54,9 @@ export function createPendingReport({ onChange }) {
     selection.tool.clear();
     onChange();
   });
-  const head = el('div', 'pending-report-head');
-  head.append(el('strong', null, 'Pending özeti'), clear);
-  element.append(head, total);
+  const head = el('summary', 'pending-report-head');
+  head.append(el('strong', null, 'Pending özeti'), ' · ', total);
+  element.append(head, clear);
 
   const lists = GROUPS.map(({ field, title }) => {
     const list = el('div', 'pending-report-list');

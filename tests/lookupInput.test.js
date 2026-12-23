@@ -91,6 +91,12 @@ describe('classifyLookupInput', () => {
     }
   });
 
+  it('reads a login typed on a Turkish keyboard', () => {
+    expect(classifyLookupInput('AHMETİ')).toMatchObject({ kind: 'user', login: 'ahmeti' });
+    expect(classifyLookupInput('ahmetçelık')).toMatchObject({ kind: 'user', login: 'ahmetcelik' });
+    expect(classifyLookupInput('ŞÜKRÜÖĞ')).toMatchObject({ kind: 'user', login: 'sukruog' });
+  });
+
   it('reads an EAN / UPC barcode as a product scan', () => {
     expect(classifyLookupInput('8690504012345')).toMatchObject({ kind: 'product', type: 'ean', query: '8690504012345' });
     expect(classifyLookupInput('012345678905')).toMatchObject({ kind: 'product', type: 'ean' });

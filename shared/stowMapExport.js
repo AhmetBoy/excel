@@ -3,7 +3,15 @@
 // its own sort order. The list keeps only the layout; the bins are read
 // from the latest imported CSV every time it is downloaded.
 
-import { effectiveUnique, inRanges, isStowablePosition, parseAisleSpec } from './stowMap.js';
+import {
+  binsOfCategory,
+  categoryLabel,
+  effectiveUnique,
+  inRanges,
+  isStowablePosition,
+  isUnlimited,
+  parseAisleSpec,
+} from './stowMap.js';
 import { XLSX_STYLE, columnLetter } from './xlsxWriter.js';
 
 export const SORT_ORDERS = {
@@ -38,12 +46,15 @@ export function selectSectionBins(bins, marks, section) {
   const aisles = parseAisleSpec(section.aisles);
   const positions = parseAisleSpec(section.positions);
   const shelfSet = section.shelves?.length > 0 ? new Set(section.shelves) : null;
-  const keys = (SORT_ORDERS[section.sort] ?? SORT_ORDERS[DEFAULT_SORT]).keys;
+  // Floor and tower first: a product-type section spans every floor.
+  const keys = ['floor', 'tower', ...(SORT_ORDERS[section.sort] ?? SORT_ORDERS[DEFAULT_SORT]).keys];
+  const source = section.category ? binsOfCategory(bins, section.category) : bins;
 
-  return bins
+  return source
     .filter(
       (bin) =>
         isStowablePosition(bin) &&
+        (!section.floor || section.floor === '*' || bin.floor === section.floor) &&
         (!section.tower || bin.tower === section.tower) &&
         (!shelfSet || shelfSet.has(bin.shelf)) &&
         (!section.dropzone || bin.dropzone === section.dropzone) &&
@@ -55,7 +66,7 @@ export function selectSectionBins(bins, marks, section) {
       const used = effectiveUnique(bin, marks?.[bin.id]);
       return { ...bin, effectiveUnique: used, free: bin.locked ? 0 : bin.max - used };
     })
-    .filter((bin) => !section.onlyAvailable || (!bin.locked && bin.free > 0))
+    .filter((bin) => !section.onlyAvailable || section.category === 'locked' || (!bin.locked && bin.free > 0))
     .filter((bin) => !section.skipEmpty || bin.effectiveUnique > 0)
     .sort(compareBy(keys));
 }
@@ -63,7 +74,8 @@ export function selectSectionBins(bins, marks, section) {
 /** Short Turkish description of a section, e.g. for the list and the "Bölüm" column. */
 export function describeSection(section) {
   return [
-    `Kat ${section.floor}`,
+    section.category ? categoryLabel(section.category) : null,
+    section.floor && section.floor !== '*' ? `Kat ${section.floor}` : 'tüm katlar',
     section.tower ? `Tower ${section.tower}` : null,
     section.aisles?.trim() ? `Koridor ${section.aisles.trim()}` : null,
     section.positions?.trim() ? `Sıra ${section.positions.trim()}` : null,
@@ -84,7 +96,7 @@ export const EXPORT_COLUMNS = [
   { label: 'Tower', width: 7, value: (bin) => bin.tower },
   { label: 'Bin', width: 5, value: (bin) => bin.shelf },
   { label: 'Bin Type', width: 18, value: (bin) => bin.binType },
-  { label: 'Boş yer', width: 8, value: (bin) => bin.free },
+  { label: 'Boş yer', width: 8, value: (bin) => (isUnlimited(bin) && !bin.locked && bin.free > 0 ? 'sınırsız' : bin.free) },
 ];
 
 /** Blank rows left after each section's bins. */

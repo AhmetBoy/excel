@@ -227,18 +227,42 @@ export function findCandidates(bins, marks, criteria = {}) {
     })
     // skipEmpty: leave out bins nothing has been stowed into yet (0/6).
     .filter((bin) => bin.free > 0 && (!skipEmpty || bin.effectiveUnique > 0))
-    .sort(
-      (a, b) =>
-        a.aisle - b.aisle || a.position - b.position || a.shelf.localeCompare(b.shelf)
-    );
+    .sort(walkingOrder);
 }
 
-// Occupancy (used / capacity) counts the ASIN slots of unlocked bins only.
+/** Floor, tower, then aisle / position / shelf: the order a stower walks. */
+export function walkingOrder(a, b) {
+  return (
+    Number(a.floor) - Number(b.floor) ||
+    String(a.tower).localeCompare(String(b.tower)) ||
+    a.aisle - b.aisle ||
+    a.position - b.position ||
+    a.shelf.localeCompare(b.shelf)
+  );
+}
+
+// StowMap writes 2147483647 (int max) as Max Unique for bins with no ASIN
+// limit (KIVA pods, stickered totes, half pallets ...).
+export const UNLIMITED_MAX = 1_000_000;
+export const isUnlimited = (bin) => bin.max >= UNLIMITED_MAX;
+/** "6" or "sınırsız", for the Max Unique ASIN of a bin. */
+export const maxText = (bin) => (isUnlimited(bin) ? 'sınırsız' : String(bin.max));
+
+function emptyGroup(key) {
+  return { key, total: 0, available: 0, freeSlots: 0, locked: 0, unlimited: 0, used: 0, capacity: 0 };
+}
+
+// Occupancy (used / capacity) counts the ASIN slots of unlocked bins only;
+// bins without a limit are counted (total, available, unlimited) but left
+// out of the slot math, or one of them would swamp the percentage.
 function addTo(groups, key, bin, free) {
-  const g = groups.get(key) ?? { key, total: 0, available: 0, freeSlots: 0, locked: 0, used: 0, capacity: 0 };
+  const g = groups.get(key) ?? emptyGroup(key);
   g.total++;
   if (bin.locked) g.locked++;
-  else {
+  else if (isUnlimited(bin)) {
+    g.unlimited++;
+    if (free > 0) g.available++;
+  } else {
     g.used += bin.max - free;
     g.capacity += bin.max;
     if (free > 0) {
@@ -284,7 +308,8 @@ export function summarizeBins(bins, marks, criteria = {}) {
   const sorted = (map, compare) => [...map.values()].map(withOccupancy).sort(compare);
   const shelfList = sorted(byShelf, (a, b) => a.key.localeCompare(b.key));
   const selectedSet = shelves && shelves.length > 0 ? new Set(shelves) : null;
-  const selection = { total: 0, available: 0, freeSlots: 0, locked: 0, used: 0, capacity: 0 };
+  const selection = emptyGroup('selection');
+  delete selection.key;
   for (const g of shelfList) {
     if (selectedSet && !selectedSet.has(g.key)) continue;
     for (const field of Object.keys(selection)) selection[field] += g[field];
@@ -295,5 +320,168 @@ export function summarizeBins(bins, marks, criteria = {}) {
     byShelf: shelfList,
     byAisle: sorted(byAisle, (a, b) => a.key - b.key),
     byBinType: sorted(byBinType, (a, b) => b.available - a.available || a.key.localeCompare(b.key)),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Product types ("Ürün türü"): find room for e.g. an oxidizer without
+// knowing which floor / tower holds them. A bin's type comes from its
+// dropzone; in the plain pick-tower dropzones (dz-P-1A, dz-P-02-C ...) the
+// GROCERIES-* and PET-* bin types are Grocery and Pet food, the rest Mix.
+// Other dropzones (TopShelf, Shoes, FlatApparelDrawer, PRIME ...) are "other".
+
+export const STOW_CATEGORIES = [
+  { id: 'mix', label: 'Mix' },
+  { id: 'misc_health', label: 'Misc Health Haz', dropzone: 'MISC_HEALTH_HAZ' },
+  { id: 'corrosive', label: 'Corrosive', dropzone: 'CORROSIVE' },
+  { id: 'restricted_hazmat', label: 'Restricted Hazmat', dropzone: 'RESTRICTED_HAZMAT' },
+  { id: 'oxidizers', label: 'Oxidizers', dropzone: 'OXIDIZERS' },
+  { id: 'pet', label: 'Pet Food' },
+  { id: 'damage', label: 'Damage', dropzone: 'DAMAGE' },
+  { id: 'flammables', label: 'Flammables', dropzone: 'FLAMMABLES' },
+  { id: 'flam_aerosols', label: 'Flam Aerosols', dropzone: 'FLAM_AEROSOLS' },
+  { id: 'aerosols', label: 'Aerosols', dropzone: 'AEROSOLS' },
+  { id: 'hrv', label: 'HRV', dropzone: 'HRV' },
+  { id: 'grocery', label: 'Grocery', dropzone: 'GROCERY' },
+  // Not a product type: the locked bins of every dropzone (nothing can be stowed there).
+  { id: 'locked', label: 'Locked (kilitli)' },
+];
+
+const CATEGORY_BY_DROPZONE = new Map(
+  STOW_CATEGORIES.filter((c) => c.dropzone).map((c) => [c.dropzone, c.id])
+);
+// dz-P-1A, dz-P-01-A, dz-P-2B ...: a floor's pick tower.
+const TOWER_DROPZONE = /^\d+-?[A-Z]$/;
+
+export function categoryLabel(id) {
+  return STOW_CATEGORIES.find((c) => c.id === id)?.label ?? id;
+}
+
+/** The product type a bin belongs to (a STOW_CATEGORIES id, or 'other'). Ignores locking. */
+export function binCategory(bin) {
+  const zone = String(bin.dropzone ?? '').replace(/^dz-P-/i, '').toUpperCase();
+  const byZone = CATEGORY_BY_DROPZONE.get(zone);
+  if (byZone) return byZone;
+  if (TOWER_DROPZONE.test(zone)) {
+    const type = String(bin.binType ?? '').toUpperCase();
+    if (type.startsWith('GROCERIES')) return 'grocery';
+    if (type.startsWith('PET')) return 'pet';
+    return 'mix';
+  }
+  return 'other';
+}
+
+/** Bins of a product type ('locked' = every locked bin), real positions only. */
+export function binsOfCategory(bins, id) {
+  const match = id === 'locked' ? (bin) => bin.locked : (bin) => binCategory(bin) === id;
+  return bins.filter((bin) => match(bin) && isStowablePosition(bin));
+}
+
+/** [205, 206, 207, 212] -> "205-207, 212" */
+export function compressRanges(numbers) {
+  const sorted = [...new Set(numbers)].sort((a, b) => a - b);
+  const parts = [];
+  for (let i = 0; i < sorted.length; i++) {
+    let j = i;
+    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j++;
+    parts.push(i === j ? String(sorted[i]) : `${sorted[i]}-${sorted[j]}`);
+    i = j;
+  }
+  return parts.join(', ');
+}
+
+
+/**
+ * Occupancy of every product type over all the given bins (all loaded
+ * floors): the "Doluluk raporu" overview. 'locked' counts the locked bins.
+ */
+export function summarizeCategories(bins, marks) {
+  const groups = new Map(STOW_CATEGORIES.map((c) => [c.id, emptyGroup(c.id)]));
+  groups.set('other', emptyGroup('other'));
+  const floors = new Map();
+  for (const bin of bins) {
+    if (!isStowablePosition(bin)) continue;
+    const id = binCategory(bin);
+    const free = bin.max - effectiveUnique(bin, marks[bin.id]);
+    addTo(groups, id, bin, free);
+    (floors.get(id) ?? floors.set(id, new Set()).get(id)).add(bin.floor);
+    if (bin.locked) {
+      const g = groups.get('locked');
+      g.total++;
+      g.locked++;
+      (floors.get('locked') ?? floors.set('locked', new Set()).get('locked')).add(bin.floor);
+    }
+  }
+  return [...groups.values()].map((g) => ({
+    ...withOccupancy(g),
+    label: g.key === 'other' ? 'Diğer (TopShelf, Shoes ...)' : categoryLabel(g.key),
+    floors: [...(floors.get(g.key) ?? [])].sort(),
+  }));
+}
+
+/**
+ * Occupancy per floor + pick tower ("Kat 1 · Tower A"), in floor / tower order.
+ * @returns {Array<object & { floor: string, tower: string }>}
+ */
+export function summarizeTowers(bins, marks) {
+  const groups = new Map();
+  for (const bin of bins) {
+    const key = `${bin.floor}|${bin.tower}`;
+    addTo(groups, key, bin, bin.max - effectiveUnique(bin, marks[bin.id]));
+  }
+  return [...groups.values()]
+    .map((g) => {
+      const [floor, tower] = g.key.split('|');
+      return { ...withOccupancy(g), floor, tower };
+    })
+    .sort((a, b) => Number(a.floor) - Number(b.floor) || a.tower.localeCompare(b.tower));
+}
+
+/**
+ * Breakdown of one product type's bins (already picked with
+ * binsOfCategory and the aisle / position / shelf / HRV filters):
+ * where they are (floor, tower, dropzone with its aisles), each aisle,
+ * each shelf letter, and an aisle x shelf grid.
+ *
+ * @returns {{ total: object, areas: object[], byAisle: object[], byShelf: object[],
+ *   shelves: string[], grid: Array<{ key: string, cells: Record<string, object> }> }}
+ */
+export function summarizeCategory(bins, marks) {
+  const total = new Map();
+  const areas = new Map();
+  const byAisle = new Map();
+  const byShelf = new Map();
+  const grid = new Map();
+  const areaAisles = new Map();
+
+  for (const bin of bins) {
+    const free = bin.max - effectiveUnique(bin, marks[bin.id]);
+    const areaKey = `Kat ${bin.floor} · Tower ${bin.tower} · ${bin.dropzone}`;
+    const aisleKey = `P-${bin.floor}-${bin.tower}${bin.aisle}`;
+    addTo(total, 'total', bin, free);
+    addTo(areas, areaKey, bin, free);
+    addTo(byAisle, aisleKey, bin, free);
+    addTo(byShelf, bin.shelf, bin, free);
+    const row = grid.get(aisleKey) ?? new Map();
+    addTo(row, bin.shelf, bin, free);
+    grid.set(aisleKey, row);
+    (areaAisles.get(areaKey) ?? areaAisles.set(areaKey, []).get(areaKey)).push(bin.aisle);
+  }
+
+  // Keys sort as floor-tower-aisle because they are built that way and
+  // aisles are always three digits.
+  const list = (map) => [...map.values()].map(withOccupancy).sort((a, b) => a.key.localeCompare(b.key, 'tr', { numeric: true }));
+  return {
+    total: withOccupancy(total.get('total') ?? emptyGroup('total')),
+    areas: list(areas).map((g) => ({ ...g, aisles: compressRanges(areaAisles.get(g.key)) })),
+    byAisle: list(byAisle),
+    byShelf: list(byShelf),
+    shelves: [...byShelf.keys()].sort(),
+    grid: [...grid.entries()]
+      .sort(([a], [b]) => a.localeCompare(b, 'tr', { numeric: true }))
+      .map(([key, row]) => ({
+        key,
+        cells: Object.fromEntries([...row.entries()].map(([shelf, g]) => [shelf, withOccupancy(g)])),
+      })),
   };
 }

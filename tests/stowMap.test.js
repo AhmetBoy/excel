@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  binCategory,
+  binsOfCategory,
+  compressRanges,
+  summarizeCategories,
+  summarizeCategory,
   effectiveUnique,
   expandBin,
   findCandidates,
@@ -113,11 +118,11 @@ describe('summarizeBins', () => {
     const summary = summarizeBins(bins, { 'P-1-A206C100': { added: 1 } }, { tower: 'A', shelves: ['B'] });
     // B: 1 + 6 of 12 slots used; C: locked bin left out, 5 of 6 used.
     expect(summary.selection).toEqual({
-      total: 2, available: 1, freeSlots: 5, locked: 0, used: 7, capacity: 12, occupancy: 58.3,
+      total: 2, available: 1, freeSlots: 5, locked: 0, unlimited: 0, used: 7, capacity: 12, occupancy: 58.3,
     });
     expect(summary.byShelf).toEqual([
-      { key: 'B', total: 2, available: 1, freeSlots: 5, locked: 0, used: 7, capacity: 12, occupancy: 58.3 },
-      { key: 'C', total: 2, available: 1, freeSlots: 1, locked: 1, used: 5, capacity: 6, occupancy: 83.3 },
+      { key: 'B', total: 2, available: 1, freeSlots: 5, locked: 0, unlimited: 0, used: 7, capacity: 12, occupancy: 58.3 },
+      { key: 'C', total: 2, available: 1, freeSlots: 1, locked: 1, unlimited: 0, used: 5, capacity: 6, occupancy: 83.3 },
     ]);
     expect(summary.byAisle.map((g) => [g.key, g.available])).toEqual([[205, 1], [206, 1]]);
   });
@@ -153,5 +158,72 @@ describe('occupancyPercent', () => {
   it('rounds to one decimal and handles empty capacity', () => {
     expect(occupancyPercent(1, 3)).toBe(33.3);
     expect(occupancyPercent(0, 0)).toBeNull();
+  });
+});
+
+describe('product types', () => {
+  const bin = (id, dropzone, binType = 'DRAWER', extra = {}) =>
+    ({ ...expandBin([id, binType, dropzone, 1, 0, 6, 0, 0]), ...extra });
+
+  it('maps dropzones and bin types to a product type', () => {
+    expect(binCategory(bin('P-1-A205A110', 'dz-P-OXIDIZERS'))).toBe('oxidizers');
+    expect(binCategory(bin('P-1-A205A110', 'dz-P-FLAM_AEROSOLS'))).toBe('flam_aerosols');
+    expect(binCategory(bin('P-1-A205A110', 'dz-P-AEROSOLS'))).toBe('aerosols');
+    expect(binCategory(bin('P-1-A205A110', 'dz-P-MISC_HEALTH_HAZ'))).toBe('misc_health');
+    expect(binCategory(bin('P-1-A205A110', 'dz-P-1A', 'GROCERIES-MEDIUM'))).toBe('grocery');
+    expect(binCategory(bin('P-1-A205A110', 'dz-P-GROCERY', 'CASE-FLOW'))).toBe('grocery');
+    expect(binCategory(bin('P-1-A205A110', 'dz-P-1A', 'PET-SMALL'))).toBe('pet');
+    expect(binCategory(bin('P-2-A205A110', 'dz-P-02-C', ''))).toBe('mix');
+    expect(binCategory(bin('P-1-A205A110', 'dz-P-TopShelf'))).toBe('other');
+  });
+
+  it('finds room across floors in walking order and leaves locked bins to "locked"', () => {
+    const bins = [
+      bin('P-3-A200A110', 'dz-P-OXIDIZERS'),
+      bin('P-1-A210B110', 'dz-P-OXIDIZERS'),
+      bin('P-1-A205A110', 'dz-P-OXIDIZERS', 'DRAWER', { locked: true }),
+      bin('P-1-A205A111', 'dz-P-1A'),
+    ];
+    const ids = findCandidates(binsOfCategory(bins, 'oxidizers'), {}).map((b) => b.id);
+    expect(ids).toEqual(['P-1-A210B110', 'P-3-A200A110']);
+    expect(binsOfCategory(bins, 'locked').map((b) => b.id)).toEqual(['P-1-A205A110']);
+  });
+
+  it('summarizes every type and one type by area, aisle, shelf and grid', () => {
+    const bins = [
+      { ...bin('P-1-A205A110', 'dz-P-GROCERY'), unique: 6 },
+      { ...bin('P-1-A205B110', 'dz-P-GROCERY'), unique: 3 },
+      { ...bin('P-1-A207A110', 'dz-P-1A', 'GROCERIES-SMALL'), unique: 0 },
+      bin('P-1-A206A110', 'dz-P-HRV', 'DRAWER', { locked: true }),
+    ];
+    const overview = summarizeCategories(bins, {});
+    const grocery = overview.find((g) => g.key === 'grocery');
+    expect(grocery).toMatchObject({ total: 3, available: 2, used: 9, capacity: 18, occupancy: 50, floors: ['1'] });
+    expect(overview.find((g) => g.key === 'locked')).toMatchObject({ total: 1, locked: 1 });
+
+    const one = summarizeCategory(binsOfCategory(bins, 'grocery'), { 'P-1-A207A110': { added: 3 } });
+    expect(one.total).toMatchObject({ total: 3, used: 12, occupancy: 66.7 });
+    expect(one.areas.map((a) => [a.key, a.aisles])).toEqual([
+      ['Kat 1 · Tower A · dz-P-1A', '207'],
+      ['Kat 1 · Tower A · dz-P-GROCERY', '205'],
+    ]);
+    expect(one.byShelf.map((g) => [g.key, g.occupancy])).toEqual([['A', 75], ['B', 50]]);
+    expect(one.byAisle.map((g) => g.key)).toEqual(['P-1-A205', 'P-1-A207']);
+    expect(one.grid[0]).toMatchObject({ key: 'P-1-A205', cells: { A: { occupancy: 100 }, B: { occupancy: 50 } } });
+  });
+
+  it('compresses aisle lists into ranges', () => {
+    expect(compressRanges([207, 205, 206, 212, 205])).toBe('205-207, 212');
+  });
+});
+
+describe('bins without an ASIN limit', () => {
+  it('are counted but kept out of the occupancy percentage', () => {
+    const bins = [
+      { ...expandBin(['P-1-A205A110', 'DRAWER', 'dz-P-HRV', 1, 3, 6, 0, 0]) },
+      { ...expandBin(['P-1-A205B110', 'BIN-STICKERED-TOTE', 'dz-P-HRV', 1, 25, 2147483647, 0, 0]) },
+    ];
+    const s = summarizeCategory(binsOfCategory(bins, 'hrv'), {});
+    expect(s.total).toMatchObject({ total: 2, available: 2, unlimited: 1, used: 3, capacity: 6, occupancy: 50 });
   });
 });
